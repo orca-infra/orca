@@ -1,5 +1,5 @@
 import { OrcaError } from "./errors";
-import { tilde, type Context } from "./context";
+import { tilde, type Places, type Runtime } from "./context";
 import { hasTerminals } from "./compat";
 import { dockerSaid, probe } from "./docker";
 import { type Container } from "./containers";
@@ -25,7 +25,7 @@ export type Terminal = {
 export type Activity = { terminals: Terminal[]; up: boolean };
 
 /** A running container's activity (no terminals when tmux has no server yet). */
-export async function activity(ctx: Context, container: string): Promise<Activity> {
+export async function activity(ctx: Runtime & Places, container: string): Promise<Activity> {
   const r = await probe(ctx, execIn(container, IN_CONTAINER.activity));
   const lines = ranOutput(IN_CONTAINER.activity, r.stdout);
   // Anything else on stdout (Docker's own message, when it couldn't run the command) isn't terminals
@@ -46,7 +46,7 @@ export async function activity(ctx: Context, container: string): Promise<Activit
  * Whether a running container has what a terminal needs: Docker can run a command in it, and
  * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
  */
-export async function checkReady(ctx: Context, name: string, container: string, mounted: { source: string; target: string }[]) {
+export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: { source: string; target: string }[]) {
   const check = IN_CONTAINER.ready(mounted.map((m) => m.target));
   const r = await probe(ctx, execIn(container, check));
   const lines = ranOutput(check, r.stdout);
@@ -65,15 +65,15 @@ export async function checkReady(ctx: Context, name: string, container: string, 
 }
 
 /** The terminals open in a running container. */
-export const listTerminals = async (ctx: Context, container: string) => (await activity(ctx, container)).terminals;
+export const listTerminals = async (ctx: Runtime & Places, container: string) => (await activity(ctx, container)).terminals;
 
 /** Marks a running container to keep running until it's stopped; false if it has nowhere to. */
-export async function keepUp(ctx: Context, container: string): Promise<boolean> {
+export async function keepUp(ctx: Runtime & Places, container: string): Promise<boolean> {
   return (await probe(ctx, execIn(container, IN_CONTAINER.keepUp))).code === 0;
 }
 
 /** Each running project's activity, by project name. */
-export async function activities(ctx: Context, projects: { name: string; container: Container | null }[]): Promise<Map<string, Activity>> {
+export async function activities(ctx: Runtime & Places, projects: { name: string; container: Container | null }[]): Promise<Map<string, Activity>> {
   const running = projects.filter((p) => p.container?.running && hasTerminals(p.container));
   return new Map(await Promise.all(running.map(async (p) => [p.name, await activity(ctx, p.container!.name)] as const)));
 }

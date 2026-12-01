@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CURRENT, checkSupported, generation, HOMES, OLDER, olderFor, TERMINALS, type Status } from "../../compat";
-import { fakeContext } from "../support/fake";
 import { type Container } from "../../containers";
 
 const box = (labels: Record<string, string>, home: string | null = "/h"): Container => ({
@@ -33,22 +32,23 @@ test("older containers are known by what they lack; newer ones by their label", 
 });
 
 test("every older generation is supported, silently, until one is deprecated", () => {
-  const t = fakeContext();
-  checkSupported(t.ctx, box({}), "orca start --fresh");
-  expect(t.output()).toBe("");
+  expect(checkSupported(box({}), "orca start --fresh")).toEqual([]);
 });
 
-test("a deprecated generation says to recreate before its date", () => {
-  const t = fakeContext();
+test("a deprecated generation is returned with its date, for the caller to say", () => {
   set("before-terminals", { deprecated: "2027-01-31" });
-  checkSupported(t.ctx, box({}), "orca stop app, then orca start --fresh ~/dev/app");
-  expect(t.output()).toContain("orca-app was made by an older orca (before-terminals), supported until 2027-01-31. Recreate it before then (keeps the folder and the home): orca stop app, then orca start --fresh ~/dev/app");
+  expect(checkSupported(box({}), "orca start --fresh")).toEqual([{ id: "before-terminals", until: "2027-01-31" }]);
+});
+
+test("a removed generation is refused even when an older one is only deprecated", () => {
+  set("before-homes", { deprecated: "2027-01-31" });
+  set("before-terminals", "removed");
+  expect(() => checkSupported(box({}, null), "orca start --fresh")).toThrow("no longer supports");
 });
 
 test("a removed generation is refused, saying how to recreate", () => {
-  const t = fakeContext();
   set("before-terminals", "removed");
-  expect(() => checkSupported(t.ctx, box({}), "orca start --fresh")).toThrow("no longer supports");
+  expect(() => checkSupported(box({}), "orca start --fresh")).toThrow("no longer supports");
 });
 
 test("the list of older generations is well formed", () => {

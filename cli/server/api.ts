@@ -1,18 +1,18 @@
 import { del } from "../commands/delete";
-import { start } from "../commands/start";
+import { keepRunning } from "../commands/start";
 import { stop } from "../commands/stop";
 import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError } from "../errors";
-import { tilde, type Context } from "../context";
+import { tilde, type Context, type Message } from "../context";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
-import type { ActionResult, ApiError, ProjectView, SessionView, TerminalView } from "../shared/views";
+import type { ActionResult, ApiError, MessageView, ProjectView, SessionView, TerminalView } from "../shared/views";
 import { openInTerminal } from "../terminal";
 import { hasTerminals, migrateCommand } from "../compat";
 import { activities, activity, listTerminals, type Activity, type Terminal } from "../terminals";
@@ -78,15 +78,13 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       await openInTerminal(ctx, [opts.orca, "start", folder, "--new"]);
       return done(`Opening a new terminal in ${p.name}.`);
     },
-    // Just the outcome: not what starting it printed on the way
     up: async ({ params }) => {
       const p = await project(params);
-      return { messages: (await capture((c) => start(c, startable(p), { up: true }))).messages.slice(-1) };
+      return capture((c) => keepRunning(c, startable(p)));
     },
-    // The page's confirmation already listed the terminals it ends: just the outcome
     stop: async ({ params }) => {
       const p = await project(params);
-      return { messages: (await capture((c) => stop(c, p.name, { yes: true }))).messages.slice(-1) };
+      return capture((c) => stop(c, p.name, { yes: true }));
     },
     recreate: async ({ params }) => {
       const p = await project(params);
@@ -106,9 +104,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     setSettings: async ({ params, body }) => {
       const p = await project(params);
       const text = (v: unknown) => (v === undefined ? undefined : typeof v === "string" ? v : String(v));
-      // The page shows what Docker has beside the form already
-      const r = await capture((c) => settings(c, p.name, { memory: text(body.memory), cpus: text(body.cpus) }));
-      return { messages: r.messages.filter((m) => !m.startsWith("Docker has")) };
+      return capture((c) => settings(c, p.name, { memory: text(body.memory), cpus: text(body.cpus) }));
     },
     addForward: async ({ params, body }) => {
       const p = await project(params);
@@ -182,15 +178,15 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     return p.folder;
   }
 
-  /** Runs a command, collecting what it would have printed. */
-  async function capture(fn: (c: Context) => Promise<unknown>): Promise<ActionResult> {
-    const messages: string[] = [];
-    await fn({ ...ctx, print: (l = "") => messages.push(l), ask: null, choose: null });
-    return { messages };
+  /** Runs a command: its outcome, and the warnings it gave on the way (what it says for a terminal stays there) */
+  async function capture(fn: (c: Context) => Promise<Message>): Promise<ActionResult> {
+    const warnings: MessageView[] = [];
+    const { text, fix } = await fn({ ...ctx, say: () => {}, warn: ({ text, fix }) => void warnings.push({ text, fix }), ask: null, choose: null });
+    return { outcome: { text, fix }, warnings };
   }
 }
 
-const done = (message: string): ActionResult => ({ messages: [message] });
+const done = (text: string): ActionResult => ({ outcome: { text }, warnings: [] });
 
 /** The core's session and terminal, as the contract (shared/views.ts) sends them */
 const sessionView = ({ project, id, title, updated }: Session): SessionView => ({ project, id, title, updated });

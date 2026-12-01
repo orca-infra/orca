@@ -42,6 +42,12 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
           <div className="text-pretty">
             <p>{notice.text}</p>
             {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
+            {notice.warnings?.map((w, i) => (
+              <div key={i} className="mt-2 text-warning">
+                <p>{w.text}</p>
+                {w.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{w.fix}</p>}
+              </div>
+            ))}
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="Dismiss">
             ✕

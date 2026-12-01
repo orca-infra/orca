@@ -104,7 +104,7 @@ terminals() {
   [ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)" = "3221225472 2000000000" ] || fail "the container should have the new memory and CPUs"
   [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
   "$ORCA" settings demo | tee out.txt
-  grep -q "Using .* of memory now" out.txt || fail "settings should show what it uses"
+  grep -q "using .* of memory now" out.txt || fail "settings should show what it uses"
 
   step "start opens a terminal in it, and leaving that keeps it running"
   in_tty start "$T/dev/demo" | tee out.txt
@@ -172,7 +172,7 @@ forwards() {
 
   step "a URL is served too, over HTTPS from orca's certificate authority, with paths passed through"
   "$ORCA" forward 3000 --url https://dev.orca-e2e.test:8443/auth/callback --project demo | tee out.txt
-  grep -q "https://dev.orca-e2e.test:8443 → demo:3000" out.txt || fail "forward should print the URL"
+  grep -q "Forwarded demo:3000 at https://dev.orca-e2e.test:8443" out.txt || fail "forward should print the URL"
   grep -q "doesn't point at this Mac" out.txt || fail "forward should say the hostname needs pointing here"
   CA="$ORCA_DIR/proxy/orca-ca.crt"
   [ -r "$CA" ] || fail "the certificate authority's certificate should be copied out, readable"

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { OrcaError } from "../errors";
-import { type Context } from "../context";
+import { type Context, tell } from "../context";
 import { keptBy } from "../present";
 import { loadProjects, type Project } from "../projects";
 import { activities } from "../terminals";
@@ -42,16 +42,20 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
       if (answer === null) return 0;
       home = answer === "home";
     }
-    await del(ctx, p.name, { home });
+    tell(ctx, await del(ctx, p.name, { home }));
     return 0;
   }
   const folder = p.folder ?? p.legacy?.workspace;
   if (!folder) throw new OrcaError(`${p.name} has no project folder on record.`);
   if (choice.action === "update") {
-    ctx.print(`Switching ${p.name} to the current image recreates its container.`);
-    ctx.print(`  Kept:  ${RECREATING.kept}`);
-    ctx.print(`  Reset: ${RECREATING.reset}`);
-    if (p.container?.running && !(await stop(ctx, p.name, {}))) return 0;
+    ctx.say(`Switching ${p.name} to the current image recreates its container.`);
+    ctx.say(`  Kept:  ${RECREATING.kept}`);
+    ctx.say(`  Reset: ${RECREATING.reset}`);
+    if (p.container?.running) {
+      const stopped = await stop(ctx, p.name, {});
+      tell(ctx, stopped);
+      if (!stopped.stopped) return 0;
+    }
   }
   return start(ctx, folder, { fresh: choice.action === "update" });
 }

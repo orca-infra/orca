@@ -68,6 +68,8 @@ export type BoxSettingsView = {
   total: { memory: number; cpus: number } | null;
 };
 
-/** What an action did, as lines to show */
-export type ActionResult = { messages: string[] };
+/** Something orca tells the user: plain text, and the command that fixes it, if any */
+export type MessageView = { text: string; fix?: string };
+/** What an action did, and anything to know even though it worked */
+export type ActionResult = { outcome: MessageView; warnings: MessageView[] };
 export type ApiError = { error: string; fix?: string };

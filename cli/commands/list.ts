@@ -23,11 +23,11 @@ export async function list(ctx: Context, opts: { json?: boolean }): Promise<void
       keptUp: live.get(p.name)?.up ?? false,
       forwards: forwards.filter((f) => f.project === p.name).map((f) => ({ port: f.port, url: urlFor(ctx, f.port, p.name), urls: f.urls })),
     }));
-    ctx.print(JSON.stringify(rows, null, 2));
+    ctx.say(JSON.stringify(rows, null, 2));
     return;
   }
   if (projects.length === 0) {
-    ctx.print("No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.");
+    ctx.say("No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.");
     return;
   }
   const width = Math.max(...projects.map((p) => p.name.length));
@@ -40,15 +40,15 @@ export async function list(ctx: Context, opts: { json?: boolean }): Promise<void
     const state = label(p);
     const folder = p.folder ? tilde(ctx, p.folder) : "";
     const older = p.container && olderFor(p.container).length ? "  made by an older orca" : "";
-    ctx.print(`${p.name.padEnd(width)}  ${state.padEnd(stateWidth)}  ${folder}${p.outdated ? `  ${IMAGE_UPDATE}` : ""}${older}`.trimEnd());
+    ctx.say(`${p.name.padEnd(width)}  ${state.padEnd(stateWidth)}  ${folder}${p.outdated ? `  ${IMAGE_UPDATE}` : ""}${older}`.trimEnd());
   }
 
   const forwards = allForwards(ctx);
   if (forwards.length) {
     const proxy = await proxyState(ctx);
-    ctx.print();
+    ctx.say();
     const ports = [proxy.port, ...proxy.ports].join(", :");
-    ctx.print(`Forwards (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`);
-    for (const f of forwards) for (const url of [urlFor(ctx, f.port, f.project), ...f.urls]) ctx.print(`  ${url} → ${f.project}:${f.port}`);
+    ctx.say(`Forwards (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`);
+    for (const f of forwards) for (const url of [urlFor(ctx, f.port, f.project), ...f.urls]) ctx.say(`  ${url} → ${f.project}:${f.port}`);
   }
 }

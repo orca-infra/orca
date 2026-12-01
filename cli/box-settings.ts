@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readConfig, writeConfig } from "./config";
 import { OrcaError } from "./errors";
-import { tilde, type Context } from "./context";
+import { tilde, type Places, type Runtime } from "./context";
 import { docker, probe } from "./docker";
 import { type Container } from "./containers";
 import { boxSettingsFile, configFile } from "./state";
@@ -58,33 +58,33 @@ function checked(raw: BoxSettings, where: string): BoxSettings {
   return { memory: raw.memory, cpus: raw.cpus };
 }
 
-export function readBoxSettings(ctx: Context, project: string): BoxSettings {
+export function readBoxSettings(ctx: Runtime & Places, project: string): BoxSettings {
   const file = projectFile(ctx, project);
   if (!existsSync(file)) return {};
   return checked(JSON.parse(readFileSync(file, "utf8")) as BoxSettings, tilde(ctx, file));
 }
 
-export function writeBoxSettings(ctx: Context, project: string, s: BoxSettings) {
+export function writeBoxSettings(ctx: Runtime & Places, project: string, s: BoxSettings) {
   const file = projectFile(ctx, project);
   if (s.memory === undefined && s.cpus === undefined) return rmSync(file, { force: true });
   writeFileSync(file, JSON.stringify(s, null, 2) + "\n");
 }
 
-export function readDefaultSettings(ctx: Context): BoxSettings {
+export function readDefaultSettings(ctx: Runtime & Places): BoxSettings {
   return checked(readConfig(ctx).boxSettings ?? {}, `boxSettings in ${tilde(ctx, configFile(ctx))}`);
 }
 
-export function writeDefaultSettings(ctx: Context, s: BoxSettings) {
+export function writeDefaultSettings(ctx: Runtime & Places, s: BoxSettings) {
   writeConfig(ctx, { boxSettings: s.memory === undefined && s.cpus === undefined ? undefined : s });
 }
 
 /** The defaults, filled in with orca's */
-export function defaultResources(ctx: Context): Resources {
+export function defaultResources(ctx: Runtime & Places): Resources {
   const d = readDefaultSettings(ctx);
   return { memory: d.memory === undefined ? ORCA_DEFAULTS.memory : parseMemory(d.memory), cpus: d.cpus ?? ORCA_DEFAULTS.cpus };
 }
 
-export function effective(ctx: Context, project: string): Effective {
+export function effective(ctx: Runtime & Places, project: string): Effective {
   const own = readBoxSettings(ctx, project);
   const defaults = readDefaultSettings(ctx);
   const pick = <K extends keyof BoxSettings>(k: K): [NonNullable<BoxSettings[K]> | undefined, Source] =>
@@ -98,21 +98,21 @@ export function effective(ctx: Context, project: string): Effective {
 export const resourceArgs = (r: Resources) => [`--memory=${r.memory}`, `--memory-swap=${r.memory * 2}`, `--cpus=${r.cpus}`];
 
 /** Gives an existing container its resources if they differ; returns the old ones if it changed them. */
-export async function applySettings(ctx: Context, container: Container, r: Resources): Promise<Resources | null> {
+export async function applySettings(ctx: Runtime & Places, container: Container, r: Resources): Promise<Resources | null> {
   if (container.memory === r.memory && container.cpus === r.cpus) return null;
   await docker(ctx, ["update", ...resourceArgs(r), container.name]);
   return { memory: container.memory, cpus: container.cpus };
 }
 
 /** What Docker has in all (Docker Desktop's VM), shared by every container */
-export async function dockerTotal(ctx: Context): Promise<Resources | null> {
+export async function dockerTotal(ctx: Runtime & Places): Promise<Resources | null> {
   const r = await probe(ctx, ["info", "--format", "{{.MemTotal}} {{.NCPU}}"]);
   const [memory, cpus] = r.stdout.trim().split(" ").map(Number);
   return r.code === 0 && memory > 0 && cpus > 0 ? { memory, cpus } : null;
 }
 
 /** How much memory a running container uses right now, as Docker reports it (e.g. "2.1GiB") */
-export async function memoryUsed(ctx: Context, container: string): Promise<string | null> {
+export async function memoryUsed(ctx: Runtime & Places, container: string): Promise<string | null> {
   const r = await probe(ctx, ["stats", "--no-stream", "--format", "{{.MemUsage}}", container]);
   return r.code === 0 ? r.stdout.split("/")[0].trim() || null : null;
 }

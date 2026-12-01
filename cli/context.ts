@@ -1,3 +1,4 @@
+import type { MessageView } from "./shared/views";
 import { createServer } from "node:net";
 import { OrcaError } from "./errors";
 import { lookup } from "node:dns/promises";
@@ -8,19 +9,50 @@ import { realDocker, type Docker, type Result } from "./docker";
 /** One answer to a question asked with `choose`: what it shows, and what choosing it returns. */
 export type Option = { label: string; value: string };
 
-/** Everything a command needs from the outside world, so tests can replace any of it. */
-export type Context = {
-  docker: Docker;
+/**
+ * Everything outside the code, in parts, so a function takes only the parts it uses and its
+ * signature shows what it can reach. Commands, the server and the UI take the whole Context;
+ * code below them takes parts (and never Console: only commands talk to the user). Tests replace any of it.
+ */
+export type Context = Runtime & Console & Mac & Web & Places;
+
+/** Docker, called only through docker.ts */
+export type Runtime = { docker: Docker };
+
+/** Where things are on the Mac */
+export type Places = {
   /** ~/.orca on the Mac (ORCA_DIR overrides it) */
   orcaDir: string;
   /** The user's home on the Mac, for showing paths as ~/... */
   home: string;
-  print: (line?: string) => void;
+};
+
+/**
+ * Something orca tells the user: plain text (never markup; it may span lines), and the command
+ * that fixes it, if any. The same shape as an error (OrcaError), and as the dashboard's contract
+ * sends it. Each place lays it out its own way.
+ */
+export type Message = MessageView;
+
+/**
+ * The person at the terminal: what orca tells them, and asking them. A command's outcome isn't
+ * said: the command returns it, and whoever ran it shows it (the entry point prints it; the
+ * dashboard's server sends it), so every command that changes something has one.
+ */
+export type Console = {
+  /** Context for whoever is at this terminal, as the command goes (none: a blank line); the dashboard doesn't show it */
+  say: (line?: string) => void;
+  /** Something the user should know even though it worked; the command line and the dashboard both show it */
+  warn: (m: Message) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */
   choose: ((question: string, options: Option[]) => Promise<string | null>) | null;
   color: boolean;
+};
+
+/** The Mac itself: its programs, windows, hostnames and ports */
+export type Mac = {
   /** Starts a program on the Mac without waiting for it (e.g. a terminal window) */
   launch: (argv: string[]) => Promise<void>;
   /** Runs a program on the Mac and captures its output (e.g. git config, for a new home) */
@@ -29,7 +61,10 @@ export type Context = {
   lookup: (hostname: string) => Promise<string[]>;
   /** Whether a port on the Mac's 127.0.0.1 is free to publish: false only when something listens on it */
   portFree: (port: number) => Promise<boolean>;
-  /** The web, for what's published on GitHub (images, orca's builds) */
+};
+
+/** The web, for what's published on GitHub (images, orca's builds) */
+export type Web = {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -41,7 +76,8 @@ export function realContext(): Context {
     docker: realDocker,
     orcaDir,
     home,
-    print: (line = "") => console.log(line),
+    say: (line = "") => console.log(line),
+    warn: (m) => tellWarning({ say: (l = "") => console.log(l) }, m),
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,
@@ -78,6 +114,15 @@ export function realContext(): Context {
 
 
 /** Shows a host path the way the user would type it. */
-export function tilde(ctx: Context, path: string): string {
+export function tilde(ctx: Places, path: string): string {
   return path === ctx.home || path.startsWith(ctx.home + "/") ? "~" + path.slice(ctx.home.length) : path;
 }
+
+/** A message as the command line shows it: its text, then its fix, indented */
+export function tell(ctx: Pick<Console, "say">, m: Message) {
+  ctx.say(m.text);
+  if (m.fix) ctx.say(`  ${m.fix}`);
+}
+
+/** A warning as the command line shows it: marked, so it reads as one there as on the dashboard */
+export const tellWarning = (ctx: Pick<Console, "say">, m: Message) => tell(ctx, { text: `! ${m.text}`, fix: m.fix });

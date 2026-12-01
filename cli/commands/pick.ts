@@ -48,9 +48,9 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
   const folder = p.folder ?? p.legacy?.workspace;
   if (!folder) throw new OrcaError(`${p.name} has no project folder on record.`);
   if (choice.action === "update") {
-    ctx.print(`Switching ${p.name} to the current image recreates its container.`);
-    ctx.print(`  Kept:  ${RECREATING.kept}`);
-    ctx.print(`  Reset: ${RECREATING.reset}`);
+    ctx.say("detail", `Switching ${p.name} to the current image recreates its container.`);
+    ctx.say("detail", `  Kept:  ${RECREATING.kept}`);
+    ctx.say("detail", `  Reset: ${RECREATING.reset}`);
     if (p.container?.running && !(await stop(ctx, p.name, {}))) return 0;
   }
   return start(ctx, folder, { fresh: choice.action === "update" });

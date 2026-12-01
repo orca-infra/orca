@@ -38,8 +38,8 @@ async function goOnWithout(ctx: Context, e: unknown, failed: string, skipping: s
   if (!ctx.ask) throw e;
   const detail = e instanceof Error ? e.message : String(e);
   const fix = e instanceof OrcaError && e.fix ? `\n  ${e.fix}` : "";
-  ctx.print(`${failed}: ${detail}${fix}`);
-  ctx.print(`  ${skipping}`);
+  ctx.warn("detail", `${failed}: ${detail}${fix}`);
+  ctx.warn("detail", `  ${skipping}`);
   if (!/^(y(es)?)?$/i.test((await ctx.ask(`${question} [Y/n] `)).trim())) throw e;
-  ctx.print();
+  ctx.say("detail");
 }

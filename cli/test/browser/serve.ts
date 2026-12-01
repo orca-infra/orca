@@ -34,5 +34,6 @@ export const PROJECTS = world(
   {},
   { servePort: Number(process.argv[2]) },
 );
-PROJECTS.ctx.print = console.log;
+PROJECTS.ctx.say = (_role, line = "") => console.log(line);
+PROJECTS.ctx.warn = (_role, line = "") => console.log(line);
 await serve(PROJECTS.ctx, { open: false });

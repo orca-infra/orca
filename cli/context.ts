@@ -26,9 +26,19 @@ export type Places = {
   home: string;
 };
 
-/** The person at the terminal: what orca tells them, and asking them */
+/**
+ * What a line a command says is: what it did (its outcome), what it's doing on the way
+ * (progress), or context (detail). The command line shows every line; the dashboard shows
+ * outcomes and warnings, so what it shows is decided by role, never by a line's wording.
+ */
+export type Role = "outcome" | "progress" | "detail";
+
+/** The person at the terminal: what orca tells them (plain text, never markup), and asking them */
 export type Console = {
-  print: (line?: string) => void;
+  /** Says a line (none: a blank one) */
+  say: (role: Role, line?: string) => void;
+  /** Says a line the user should know about even though it worked: a warning, of any role */
+  warn: (role: Role, line?: string) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */
@@ -61,7 +71,8 @@ export function realContext(): Context {
     docker: realDocker,
     orcaDir,
     home,
-    print: (line = "") => console.log(line),
+    say: (_role, line = "") => console.log(line),
+    warn: (_role, line = "") => console.log(line),
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,

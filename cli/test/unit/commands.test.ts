@@ -5,6 +5,9 @@ import { del } from "../../commands/delete";
 import { list } from "../../commands/list";
 import { create } from "../../commands/new";
 import { stop } from "../../commands/stop";
+import { forward } from "../../commands/forward";
+import { settings } from "../../commands/settings";
+import { start } from "../../commands/start";
 import { update } from "../../commands/update";
 import { REMOTE_IMAGE } from "../../names";
 import { RELEASES } from "../../release";
@@ -304,4 +307,26 @@ test("stop doesn't list runc's refusal as a terminal when the container lost its
   await stop(t.ctx, "app", {});
   expect(t.output()).not.toContain("OCI runtime");
   expect(t.state.containers[0].running).toBe(false);
+});
+
+// ── what commands say ───────────────────────────────────────────────────────────────────
+
+test("every command the dashboard runs in the server says an outcome: what the page shows is chosen by role", async () => {
+  const t = fakeContext();
+  const dir = record(t.ctx.orcaDir, "app", join(t.home, "dev/app"));
+  mkdirSync(join(t.home, "dev/app"), { recursive: true });
+  t.state.containers.push({ name: "orca-app", running: true, labels: { "orca.terminals": "1", "orca.up": "1" }, workspace: join(t.home, "dev/app"), home: join(dir, "home") });
+  const runs: [string, () => Promise<unknown>][] = [
+    ["up", () => start(t.ctx, join(t.home, "dev/app"), { up: true })],
+    ["settings", () => settings(t.ctx, "app", { memory: "12g" })],
+    ["forward", () => forward(t.ctx, { project: "app", add: 3000 })],
+    ["unforward", () => forward(t.ctx, { project: "app", remove: 3000 })],
+    ["stop", () => stop(t.ctx, "app", { yes: true })],
+    ["delete", () => del(t.ctx, "app", { yes: true })],
+  ];
+  for (const [name, run] of runs) {
+    const before = t.said.length;
+    await run();
+    expect({ name, outcome: t.said.slice(before).some((l) => l.role === "outcome" && l.line.trim()) }).toEqual({ name, outcome: true });
+  }
 });

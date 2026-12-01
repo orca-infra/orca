@@ -29,20 +29,20 @@ export async function forward(ctx: Context, opts: ForwardOptions): Promise<void>
     const existing = current.find((f) => f.port === add);
     const address = opts.url === undefined ? null : checkAddress(ctx, opts.project, add, parseAddress(opts.url));
     if (existing && (!address || address.url === urlFor(ctx, add, opts.project) || existing.urls.includes(address.url))) {
-      ctx.print(`Already forwarded: ${line(address?.url ?? urlFor(ctx, add, opts.project), add)}`);
+      ctx.say("outcome", `Already forwarded: ${line(address?.url ?? urlFor(ctx, add, opts.project), add)}`);
       return;
     }
     const next = existing
       ? current.map((f) => (f.port === add ? { ...f, urls: [...f.urls, address!.url] } : f))
       : [...current, { port: add, urls: address ? [address.url] : [] }];
     await change(ctx, opts.project, current, next);
-    if (!existing) ctx.print(`✓ ${line(urlFor(ctx, add, opts.project), add)}`);
+    if (!existing) ctx.say("outcome", `✓ ${line(urlFor(ctx, add, opts.project), add)}`);
     if (address) {
-      ctx.print(`✓ ${line(address.url, add)}  (paths go through as they are)`);
+      ctx.say("outcome", `✓ ${line(address.url, add)}  (paths go through as they are)`);
       await advise(ctx, address);
     }
     const container = (await listContainers(ctx)).find((c) => c.name === containerName(opts.project));
-    if (!container?.running) ctx.print(`  ${opts.project} isn't running; the address works once it is: orca start`);
+    if (!container?.running) ctx.warn("detail", `  ${opts.project} isn't running; the address works once it is: orca start`);
     return;
   }
 
@@ -50,30 +50,30 @@ export async function forward(ctx: Context, opts: ForwardOptions): Promise<void>
     const url = parseAddress(opts.remove).url;
     const f = current.find((x) => x.urls.includes(url));
     if (!f) {
-      ctx.print(`${opts.project} has no forward at ${url}.`);
+      ctx.say("outcome", `${opts.project} has no forward at ${url}.`);
       return;
     }
     await change(ctx, opts.project, current, current.map((x) => (x === f ? { ...x, urls: x.urls.filter((u) => u !== url) } : x)));
-    ctx.print(`Removed ${url}; port ${f.port} is still forwarded at ${urlFor(ctx, f.port, opts.project)}`);
+    ctx.say("outcome", `Removed ${url}; port ${f.port} is still forwarded at ${urlFor(ctx, f.port, opts.project)}`);
     return;
   }
 
   if (opts.remove !== undefined) {
     const f = current.find((x) => x.port === opts.remove);
     if (!f) {
-      ctx.print(`${opts.project} has no forward for port ${opts.remove}.`);
+      ctx.say("outcome", `${opts.project} has no forward for port ${opts.remove}.`);
       return;
     }
     await change(ctx, opts.project, current, current.filter((x) => x !== f));
-    ctx.print(`Removed ${[urlFor(ctx, f.port, opts.project), ...f.urls].join(", ")}`);
-    if (allForwards(ctx).length === 0) ctx.print("There are no forwards left, so the proxy is stopped.");
+    ctx.say("outcome", `Removed ${[urlFor(ctx, f.port, opts.project), ...f.urls].join(", ")}`);
+    if (allForwards(ctx).length === 0) ctx.say("detail", "There are no forwards left, so the proxy is stopped.");
     return;
   }
 
-  if (current.length === 0) ctx.print(`${opts.project} has no forwards. Add one: orca forward <port>`);
+  if (current.length === 0) ctx.say("outcome", `${opts.project} has no forwards. Add one: orca forward <port>`);
   for (const f of current) {
-    ctx.print(line(urlFor(ctx, f.port, opts.project), f.port));
-    for (const u of f.urls) ctx.print(line(u, f.port));
+    ctx.say("outcome", line(urlFor(ctx, f.port, opts.project), f.port));
+    for (const u of f.urls) ctx.say("outcome", line(u, f.port));
   }
   for (const u of current.flatMap((f) => f.urls)) await advise(ctx, parseAddress(u), { trust: false });
 }
@@ -112,12 +112,12 @@ function checkAddress(ctx: Context, project: string, port: number, a: Address): 
 /** What still has to be done outside orca for an address to open: pointing its name here, trusting its certificate. */
 async function advise(ctx: Context, a: Address, opts: { trust: boolean } = { trust: true }) {
   if (!(await pointsHere(ctx, a.host))) {
-    ctx.print(`! ${a.host} doesn't point at this Mac, so ${a.url} won't open here yet.`);
-    ctx.print(`  Point it here, e.g. with this line in /etc/hosts:  127.0.0.1 ${a.host}`);
+    ctx.warn("detail", `! ${a.host} doesn't point at this Mac, so ${a.url} won't open here yet.`);
+    ctx.warn("detail", `  Point it here, e.g. with this line in /etc/hosts:  127.0.0.1 ${a.host}`);
   }
   if (a.https && opts.trust) {
     const command = trustCommand(ctx);
-    ctx.print(`  Its certificate is from orca's own certificate authority; browsers warn until this Mac trusts it.`);
-    ctx.print(command ? `  If it doesn't yet, run once:  ${command}` : `  If it doesn't yet, add ${tilde(ctx, caFile(ctx))} to its trusted certificates.`);
+    ctx.say("detail", `  Its certificate is from orca's own certificate authority; browsers warn until this Mac trusts it.`);
+    ctx.say("detail", command ? `  If it doesn't yet, run once:  ${command}` : `  If it doesn't yet, add ${tilde(ctx, caFile(ctx))} to its trusted certificates.`);
   }
 }

@@ -38,11 +38,11 @@ export async function settings(ctx: Context, project: string | null, opts: Setti
     await apply(ctx, p, effective(ctx, p.name));
   } else {
     const e = effective(ctx, p.name);
-    ctx.print(`${p.name}: ${formatMemory(e.memory)} of memory (${source(e.from.memory)}), ${e.cpus} CPUs (${source(e.from.cpus)})`);
+    ctx.say("outcome", `${p.name}: ${formatMemory(e.memory)} of memory (${source(e.from.memory)}), ${e.cpus} CPUs (${source(e.from.cpus)})`);
     const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
-    if (used) ctx.print(`  Using ${used} of memory now.`);
+    if (used) ctx.say("detail", `  Using ${used} of memory now.`);
   }
-  if (total) ctx.print(`Docker has ${formatMemory(total.memory)} and ${total.cpus} CPUs in all, shared by every container.`);
+  if (total) ctx.say("detail", `Docker has ${formatMemory(total.memory)} and ${total.cpus} CPUs in all, shared by every container.`);
   warn(ctx, effective(ctx, p.name), total);
 }
 
@@ -59,15 +59,15 @@ const same = (a: Resources, b: Resources) => a.memory === b.memory && a.cpus ===
 const source = (s: Effective["from"]["memory"]) => (s === "project" ? "its own" : s === "defaults" ? "the defaults" : "orca's default");
 
 async function apply(ctx: Context, p: Project, r: Resources) {
-  if (!p.container) return ctx.print(`${p.name} gets ${describeResources(r)} when its container is made.`);
+  if (!p.container) return ctx.say("outcome", `${p.name} gets ${describeResources(r)} when its container is made.`);
   const old = await applySettings(ctx, p.container, r);
-  ctx.print(old ? `${p.name} now has ${describeResources(r)} (was ${describeResources(old)}).` : `${p.name} already has ${describeResources(r)}.`);
+  ctx.say("outcome", old ? `${p.name} now has ${describeResources(r)} (was ${describeResources(old)}).` : `${p.name} already has ${describeResources(r)}.`);
 }
 
-const showDefaults = (ctx: Context) => ctx.print(`Defaults, for projects without their own: ${describeResources(defaultResources(ctx))}`);
+const showDefaults = (ctx: Context) => ctx.say("outcome", `Defaults, for projects without their own: ${describeResources(defaultResources(ctx))}`);
 
 /** More memory than Docker has is allowed, but Docker's own limit still applies */
 function warn(ctx: Context, r: { memory: number }, total: { memory: number } | null) {
   if (total && r.memory > total.memory)
-    ctx.print(`  That's more memory than Docker has (${formatMemory(total.memory)}), so Docker's limit applies. Raise it in Docker Desktop's Settings → Resources.`);
+    ctx.warn("detail", `  That's more memory than Docker has (${formatMemory(total.memory)}), so Docker's limit applies. Raise it in Docker Desktop's Settings → Resources.`);
 }

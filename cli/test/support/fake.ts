@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context } from "../../context";
+import type { Context, Role } from "../../context";
 import type { Docker, Result } from "../../docker";
 
 export type FakeContainer = {
@@ -245,12 +245,15 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
   const { docker, calls, attached } = fakeDocker(full);
   const lines: string[] = [];
+  /** Each line said, with its role and whether it's a warning */
+  const said: { role: Role; line: string; warning: boolean }[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
     docker,
     orcaDir: join(home, ".orca"),
     home,
-    print: (line = "") => lines.push(line),
+    say: (role, line = "") => (lines.push(line), said.push({ role, line, warning: false })),
+    warn: (role, line = "") => (lines.push(line), said.push({ role, line, warning: true })),
     // A question with no answer scripted fails the test, rather than counting as a yes
     ask: answers.length
       ? async (question) => {
@@ -282,5 +285,5 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
       return new Response("", { status: 404 });
     },
   };
-  return { ctx, home, state: full, calls, attached, lines, launched, output: () => lines.join("\n") };
+  return { ctx, home, state: full, calls, attached, lines, said, launched, output: () => lines.join("\n") };
 }

@@ -89,7 +89,7 @@ const STEPS: Step<Start>[] = [
   {
     name: "the workspace file",
     optional: { failed: () => "The workspace file couldn't be written", skipping: () => "Editors open the folder as one root until it is; the next orca start tries again." },
-    run: (s) => workspaceFile(s.ctx, s.name, s.folder, s.without).forEach((l) => s.ctx.print(l)),
+    run: (s) => workspaceFile(s.ctx, s.name, s.folder, s.without).forEach((l) => s.ctx.say("detail", l)),
   },
   {
     name: "no older container still to migrate",
@@ -144,7 +144,7 @@ const STEPS: Step<Start>[] = [
         const open = hasTerminals(s.existing!) ? await listTerminals(s.ctx, s.container) : [];
         throw new OrcaError(`${s.container} is running${open.length ? `, with ${count(open.length)} open` : ""}.`, `Stop it first (this ends every terminal in it): orca stop ${s.name}`);
       }
-      s.ctx.print(`Removing ${s.container} to recreate it (--fresh)`);
+      s.ctx.say("progress", `Removing ${s.container} to recreate it (--fresh)`);
       await docker(s.ctx, ["rm", s.container]);
     },
   },
@@ -154,7 +154,7 @@ const STEPS: Step<Start>[] = [
     when: reusing,
     run: (s) => {
       const notice = checkSupported(s.existing!, `orca stop ${s.name}, then orca start --fresh ${tilde(s.ctx, s.folder)}`);
-      if (notice) s.ctx.print(notice);
+      if (notice) s.ctx.warn("detail", notice);
     },
   },
   {
@@ -175,7 +175,7 @@ const STEPS: Step<Start>[] = [
     run: async (s) => {
       const resources = effective(s.ctx, s.name);
       const old = await applySettings(s.ctx, s.existing!, resources);
-      if (old) s.ctx.print(`Box settings: ${describeResources(resources)} (was ${describeResources(old)})`);
+      if (old) s.ctx.say("detail", `Box settings: ${describeResources(resources)} (was ${describeResources(old)})`);
     },
   },
   {
@@ -190,7 +190,7 @@ async function openExisting(s: Start): Promise<number> {
   const c = s.ctx;
   if (!hasTerminals(s.existing!)) return plainShell(c, s.name, s.container, s.existing!.running, s.opts);
   if (!s.existing!.running) {
-    c.print(`Starting ${s.name}`);
+    c.say("progress", `Starting ${s.name}`);
     await docker(c, ["start", s.container]);
   }
   const box = { name: s.name, container: s.container, folder: s.folder };
@@ -202,18 +202,18 @@ async function makeContainer(s: Start): Promise<number> {
   const c = s.ctx;
   const latest = s.chosen?.image ?? (await latestImage(c));
   if (!latest) throw new OrcaError("The orca image isn't on this Mac yet.", "Run: orca update");
-  c.print(`Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
-  if (s.newHome) for (const l of await applyCreation(c, s.home, s.without)) c.print(l);
+  c.say("progress", `Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
+  if (s.newHome) for (const l of await applyCreation(c, s.home, s.without)) c.say("detail", l);
   const spec = containerArgs({ name: s.name, folder: s.folder, home: s.home, network: s.network, resources: effective(c, s.name) });
   const create = ["--name", s.container, "--label", label("project", s.name), ...spec, s.chosen?.ref ?? CURRENT_IMAGE];
   if (s.opts.makeOnly) {
     await docker(c, ["create", ...create]);
-    c.print(`Made ${s.container} from the image built ${built(latest)}; orca start opens it.`);
+    c.say("outcome", `Made ${s.container} from the image built ${built(latest)}; orca start opens it.`);
     return 0;
   }
   if (!imageHasTerminals(latest)) {
     // An image from before terminals: its main process is the first window's shell
-    c.print("This image has no terminals yet; for them: orca update, then orca start --fresh");
+    c.warn("detail", "This image has no terminals yet; for them: orca update, then orca start --fresh");
     if (!s.opts.command) return attach(c, ["run", "-it", ...create, "bash"]);
     await docker(c, ["run", "-d", "-it", ...create, "bash"]);
     return attach(c, shellArgs(s.container, s.opts.command));
@@ -262,7 +262,7 @@ async function up(ctx: Context, { name, container, folder }: Started): Promise<n
   await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
   if (!(await keepUp(ctx, container)))
     throw new OrcaError(`${container} couldn't be marked to keep running.`, `Recreate it (keeps the folder and the home): orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
-  ctx.print(`${name} is up: it keeps running, with or without terminals, until orca stop ${name}.`);
+  ctx.say("outcome", `${name} is up: it keeps running, with or without terminals, until orca stop ${name}.`);
   return 0;
 }
 
@@ -280,14 +280,14 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
   if (opts.command && pick && open.some((t) => t.name === pick))
     throw new OrcaError(`Terminal ${pick} is already open, so it can't run a new command.`, "Leave out --terminal to run it in a new one.");
   const terminal = pick ?? nextName(open);
-  ctx.print(open.some((t) => t.name === terminal) ? `Attaching to ${name} terminal ${terminal}` : `Opening ${name} terminal ${terminal}`);
-  ctx.print("  Closing this window leaves it running; exit its shell to end it.");
+  ctx.say("progress", open.some((t) => t.name === terminal) ? `Attaching to ${name} terminal ${terminal}` : `Opening ${name} terminal ${terminal}`);
+  ctx.say("detail", "  Closing this window leaves it running; exit its shell to end it.");
   const code = await attach(ctx, terminalArgs(container, terminal, opts.command));
   // Stopped here, where the last terminal ended, and said so, rather than unseen (a terminal
   // that ends with no window on it is the keepalive's to notice)
   const now = await activity(ctx, container);
   if (!now.up && now.terminals.length === 0) {
-    ctx.print(`That was ${name}'s last terminal, so it's stopping. To keep it running without terminals: orca up ${tilde(ctx, folder)}`);
+    ctx.say("outcome", `That was ${name}'s last terminal, so it's stopping. To keep it running without terminals: orca up ${tilde(ctx, folder)}`);
     await probe(ctx, ["stop", container]);
   }
   return code;
@@ -295,16 +295,16 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
 
 /** A container from an image before terminals: shells as before, its first one being the container's own. */
 async function plainShell(ctx: Context, name: string, container: string, running: boolean, opts: StartOptions): Promise<number> {
-  ctx.print(`${name}'s container is from before terminals, so its shells end with their window. For terminals: orca start --fresh`);
+  ctx.warn("detail", `${name}'s container is from before terminals, so its shells end with their window. For terminals: orca start --fresh`);
   if (opts.command) {
     if (!running) await docker(ctx, ["start", container]);
     return attach(ctx, shellArgs(container, opts.command));
   }
   if (running) {
-    ctx.print(`${name} is already running: opening another shell in it`);
+    ctx.say("progress", `${name} is already running: opening another shell in it`);
     return attach(ctx, shellArgs(container));
   }
-  ctx.print(`Resuming ${name}`);
+  ctx.say("progress", `Resuming ${name}`);
   return attach(ctx, ["start", "-ai", container]);
 }
 
@@ -320,13 +320,13 @@ async function noticeOutdated(ctx: Context, used: string, folder: string, name: 
   const usedBuilt = when((await inspectImage(ctx, used))?.created);
   const newestBuilt = when(latest.created);
   // Dates only help when they tell the two images apart
-  ctx.print(
+  ctx.say("detail",
     usedBuilt && newestBuilt && usedBuilt !== newestBuilt
       ? `Not on the current image: this container's image was built ${usedBuilt}, the current one ${newestBuilt}.`
       : "Not on the current image: this container was made from another orca image.",
   );
-  ctx.print(`  To switch:  orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
-  ctx.print(`  Kept:  ${RECREATING.kept}`);
-  ctx.print(`  Reset: ${RECREATING.reset}`);
-  ctx.print();
+  ctx.say("detail", `  To switch:  orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
+  ctx.say("detail", `  Kept:  ${RECREATING.kept}`);
+  ctx.say("detail", `  Reset: ${RECREATING.reset}`);
+  ctx.say("detail");
 }

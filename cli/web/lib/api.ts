@@ -1,20 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ActionResult, BoxSettingsView, CertificateAuthority, ProjectDetail, ProjectView } from "../../server/api";
-import type { ProxyState } from "../../proxy";
+import type { ActionResult, BoxSettingsView, ProjectDetail, ProjectView } from "../../server/api";
+import { pathOf, ROUTES, type Params, type RouteName, type Routes } from "../../shared/routes";
+import { ApiFailure } from "./failure";
+import { useNotify } from "./notice";
 import type { Session } from "../../sessions";
 import type { Terminal } from "../../terminals";
 
 export type { BoxSettingsView, ProjectDetail, ProjectView, Session, Terminal };
 
-export class ApiFailure extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly fix?: string,
-  ) {
-    super(message);
-  }
-}
 
 /** Every request carries the header and JSON body the server requires of its own page. */
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -28,34 +21,34 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+/** Calls a route of the server's (shared/routes.ts) */
+const call = <K extends RouteName>(name: K, params: Params = {}, body?: Routes[K]["body"]) => request<Routes[K]["result"]>(ROUTES[name].method, pathOf(name, params), body);
+
 const LIVE = { refetchInterval: 3000 };
 
-export const useInfo = () => useQuery({ queryKey: ["info"], queryFn: () => request<{ version: string; proxy: ProxyState; ca: CertificateAuthority; newProjectFolder: string }>("GET", "/api/info"), ...LIVE });
-export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: () => request<ProjectView[]>("GET", "/api/projects"), ...LIVE });
-export const useProject = (name: string) =>
-  useQuery({ queryKey: ["projects", name], queryFn: () => request<ProjectDetail>("GET", `/api/projects/${encodeURIComponent(name)}`), ...LIVE });
+export const useInfo = () => useQuery({ queryKey: ["info"], queryFn: () => call("info"), ...LIVE });
+export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: () => call("projects"), ...LIVE });
+export const useProject = (project: string) => useQuery({ queryKey: ["projects", project], queryFn: () => call("project", { project }), ...LIVE });
 // Less often: docker stats, for what it uses, takes a second or two
-export const useBoxSettings = (name: string) =>
-  useQuery({ queryKey: ["projects", name, "settings"], queryFn: () => request<BoxSettingsView>("GET", `/api/projects/${encodeURIComponent(name)}/settings`), refetchInterval: 10000 });
-export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => request<Session[]>("GET", "/api/sessions"), ...LIVE });
+export const useBoxSettings = (project: string) => useQuery({ queryKey: ["projects", project, "settings"], queryFn: () => call("settings", { project }), refetchInterval: 10000 });
+export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => call("sessions"), ...LIVE });
 
-/** An action against the server; everything refreshes after it. */
+/** An action against the server: its outcome is reported (useNotify), and everything refreshes after it. */
 export function useAction<V>(fn: (v: V) => Promise<ActionResult>) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSettled: () => qc.invalidateQueries() });
+  const notify = useNotify();
+  return useMutation({ mutationFn: fn, onSuccess: notify.done, onError: notify.failed, onSettled: () => qc.invalidateQueries() });
 }
 
-const p = (name: string) => `/api/projects/${encodeURIComponent(name)}`;
 export const actions = {
-  create: (name: string) => request<ActionResult>("POST", "/api/projects", { name }),
-  open: (v: { project: string; session?: string; terminal?: string }) =>
-    request<ActionResult>("POST", `${p(v.project)}/open`, { session: v.session, terminal: v.terminal }),
-  setBoxSettings: (v: { project: string; memory?: string; cpus?: string }) => request<ActionResult>("POST", `${p(v.project)}/settings`, { memory: v.memory, cpus: v.cpus }),
-  up: (project: string) => request<ActionResult>("POST", `${p(project)}/up`),
-  stop: (project: string) => request<ActionResult>("POST", `${p(project)}/stop`),
-  recreate: (project: string) => request<ActionResult>("POST", `${p(project)}/recreate`),
-  addForward: (v: { project: string; port: string; url?: string }) => request<ActionResult>("POST", `${p(v.project)}/forwards`, { port: v.port, url: v.url }),
+  create: (name: string) => call("create", {}, { name }),
+  open: (v: { project: string; session?: string; terminal?: string }) => call("open", { project: v.project }, { session: v.session, terminal: v.terminal }),
+  setBoxSettings: (v: { project: string; memory?: string; cpus?: string }) => call("setSettings", { project: v.project }, { memory: v.memory, cpus: v.cpus }),
+  up: (project: string) => call("up", { project }),
+  stop: (project: string) => call("stop", { project }),
+  recreate: (project: string) => call("recreate", { project }),
+  addForward: (v: { project: string; port: string; url?: string }) => call("addForward", { project: v.project }, { port: v.port, url: v.url }),
   /** A whole forward by its port, or one of its URLs */
-  removeForward: (v: { project: string; port: number | string }) => request<ActionResult>("DELETE", `${p(v.project)}/forwards/${encodeURIComponent(v.port)}`),
-  remove: (v: { project: string; confirm: string; home: boolean }) => request<ActionResult>("POST", `${p(v.project)}/delete`, { confirm: v.confirm, home: v.home }),
+  removeForward: (v: { project: string; port: number | string }) => call("removeForward", { project: v.project, arg: String(v.port) }),
+  remove: (v: { project: string; confirm: string; home: boolean }) => call("remove", { project: v.project }, { confirm: v.confirm, home: v.home }),
 };

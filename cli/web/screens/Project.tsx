@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, TerminalIcon, XIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { LoadError, Section, StateLabel, link, useNotify } from "../components/common";
+import { LoadError, Section, StateLabel, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
@@ -34,7 +34,6 @@ export function Project({ name }: { name: string }) {
 }
 
 function Detail({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const open = useAction(actions.open);
   const migrated = p.state !== "not migrated";
   return (
@@ -48,7 +47,7 @@ function Detail({ p }: { p: ProjectDetail }) {
           </div>
         </div>
         {migrated && (
-          <Button onClick={() => open.mutate({ project: p.name }, { onSuccess: notify.done, onError: notify.failed })} disabled={open.isPending}>
+          <Button onClick={() => open.mutate({ project: p.name })} disabled={open.isPending}>
             <TerminalIcon /> New terminal
           </Button>
         )}
@@ -73,7 +72,6 @@ function Detail({ p }: { p: ProjectDetail }) {
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null);
 
 function ImageUpdate({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const recreate = useAction(actions.recreate);
   const [used, newest] = [when(p.image.container), when(p.image.newest)];
   const running = p.state === "running";
@@ -91,7 +89,7 @@ function ImageUpdate({ p }: { p: ProjectDetail }) {
         <dd>everything else in the container, such as system packages</dd>
       </dl>
       <div className="mt-3 flex items-center gap-3">
-        <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate(p.name, { onSuccess: notify.done, onError: notify.failed })}>
+        <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate(p.name)}>
           Recreate in Terminal
         </Button>
         {running && <span className="text-xs text-muted-foreground">Stop it first.</span>}
@@ -101,14 +99,13 @@ function ImageUpdate({ p }: { p: ProjectDetail }) {
 }
 
 function Terminals({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const open = useAction(actions.open);
   const stop = useAction(actions.stop);
   const up = useAction(actions.up);
   const [confirming, setConfirming] = useState(false);
   const running = p.state === "running";
   const terminals = p.terminals ?? [];
-  const stopNow = () => stop.mutate(p.name, { onSuccess: (r) => (notify.done(r), setConfirming(false)), onError: notify.failed });
+  const stopNow = () => stop.mutate(p.name, { onSuccess: () => setConfirming(false) });
   // What decides when it stops, so it never stops (or keeps running) unexpectedly
   const rule = !running || p.terminals === null ? null : p.keptUp ? "Kept up: it runs until you stop it, with or without terminals." : "It stops when its last terminal ends.";
 
@@ -118,7 +115,7 @@ function Terminals({ p }: { p: ProjectDetail }) {
       aside={
         <div className="flex gap-2">
           {p.terminals !== null && !p.keptUp && (
-            <Button size="sm" variant="outline" disabled={up.isPending} onClick={() => up.mutate(p.name, { onSuccess: notify.done, onError: notify.failed })}>
+            <Button size="sm" variant="outline" disabled={up.isPending} onClick={() => up.mutate(p.name)}>
               {running ? "Keep running" : "Start without a terminal"}
             </Button>
           )}
@@ -145,7 +142,7 @@ function Terminals({ p }: { p: ProjectDetail }) {
               </span>
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-muted-foreground tabular-nums">{t.attached ? "in a window" : ago(t.active)}</span>
-                <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, terminal: t.name }, { onSuccess: notify.done, onError: notify.failed })}>
+                <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, terminal: t.name })}>
                   Attach
                 </Button>
               </div>
@@ -184,7 +181,6 @@ function Terminals({ p }: { p: ProjectDetail }) {
 }
 
 function Forwards({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const add = useAction(actions.addForward);
   const remove = useAction(actions.removeForward);
   const [port, setPort] = useState("");
@@ -193,7 +189,7 @@ function Forwards({ p }: { p: ProjectDetail }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!port) return;
-    add.mutate({ project: p.name, port, url: url || undefined }, { onSuccess: (r) => (notify.done(r), setPort(""), setUrl("")), onError: notify.failed });
+    add.mutate({ project: p.name, port, url: url || undefined }, { onSuccess: () => (setPort(""), setUrl("")) });
   };
   // A forward's usual address first, then any URLs it was given; removing the usual one removes the forward
   const rows = p.forwards.flatMap((f) => [
@@ -218,7 +214,7 @@ function Forwards({ p }: { p: ProjectDetail }) {
                     variant="ghost"
                     aria-label={r.label}
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate({ project: p.name, port: r.remove }, { onSuccess: notify.done, onError: notify.failed })}
+                    onClick={() => remove.mutate({ project: p.name, port: r.remove })}
                   >
                     <XIcon />
                   </Button>
@@ -259,7 +255,6 @@ const gb = (bytes: number) => String(+(bytes / GB).toFixed(1));
 
 /** Its box settings, its container's memory and CPUs, changed at once (orca settings) */
 function BoxSettings({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const settings = useBoxSettings(p.name);
   const set = useAction(actions.setBoxSettings);
   // What's typed, until saved; null shows the current value
@@ -267,7 +262,7 @@ function BoxSettings({ p }: { p: ProjectDetail }) {
   const [cpus, setCpus] = useState<string | null>(null);
   const l = settings.data;
   const save = (v: { memory?: string; cpus?: string }) =>
-    set.mutate({ project: p.name, ...v }, { onSuccess: (r) => (notify.done(r), setMemory(null), setCpus(null)), onError: notify.failed });
+    set.mutate({ project: p.name, ...v }, { onSuccess: () => (setMemory(null), setCpus(null)) });
 
   const body = () => {
     if (settings.isPending) return <Skeleton className="h-9 w-72" />;
@@ -319,7 +314,6 @@ function BoxSettings({ p }: { p: ProjectDetail }) {
 }
 
 function Sessions({ p }: { p: ProjectDetail }) {
-  const notify = useNotify();
   const open = useAction(actions.open);
   return (
     <Section title="Claude sessions">
@@ -333,7 +327,7 @@ function Sessions({ p }: { p: ProjectDetail }) {
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-muted-foreground tabular-nums">{ago(s.updated)}</span>
                 {p.state !== "not migrated" && (
-                  <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, session: s.id }, { onSuccess: notify.done, onError: notify.failed })}>
+                  <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, session: s.id })}>
                     Resume
                   </Button>
                 )}
@@ -350,7 +344,6 @@ function Danger({ p }: { p: ProjectDetail }) {
   const [open, setOpen] = useState(false);
   const [home, setHome] = useState(false);
   const [confirm, setConfirm] = useState("");
-  const notify = useNotify();
   const remove = useAction(actions.remove);
   const running = p.state === "running";
   const nothing = p.state === "no container" && !home;
@@ -360,12 +353,10 @@ function Danger({ p }: { p: ProjectDetail }) {
     remove.mutate(
       { project: p.name, confirm, home },
       {
-        onSuccess: (r) => {
-          notify.done(r);
+        onSuccess: () => {
           setOpen(false);
           if (home) location.hash = link("/");
-        },
-        onError: notify.failed,
+        }
       },
     );
   };

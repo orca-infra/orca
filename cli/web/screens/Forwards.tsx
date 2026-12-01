@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { LoadError, StateLabel, link, useNotify } from "../components/common";
+import { LoadError, StateLabel, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { NotPointing, TrustNote } from "../components/forwards";
@@ -10,7 +10,6 @@ import { cn } from "../lib/utils";
 export function Forwards() {
   const projects = useProjects();
   const info = useInfo();
-  const notify = useNotify();
   const remove = useAction(actions.removeForward);
   // One row per address: a forward's usual one (removing it removes the forward), then any URLs it was given
   const forwards = (projects.data ?? []).flatMap((p) =>
@@ -78,7 +77,7 @@ export function Forwards() {
                       variant="ghost"
                       aria-label={f.label}
                       disabled={remove.isPending}
-                      onClick={() => remove.mutate({ project: f.project, port: f.remove }, { onSuccess: notify.done, onError: notify.failed })}
+                      onClick={() => remove.mutate({ project: f.project, port: f.remove })}
                     >
                       <XIcon />
                     </Button>

@@ -1,6 +1,6 @@
 import { PlusIcon, TerminalIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { LoadError, StateLabel, UpdateFlag, link, useNotify } from "../components/common";
+import { LoadError, StateLabel, UpdateFlag, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
@@ -44,7 +44,6 @@ export function Projects() {
 }
 
 function ProjectTable({ projects }: { projects: ProjectView[] }) {
-  const notify = useNotify();
   const open = useAction(actions.open);
   return (
     <table className="w-full text-sm">
@@ -102,7 +101,7 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
                   size="sm"
                   variant="outline"
                   disabled={open.isPending && open.variables?.project === p.name}
-                  onClick={() => open.mutate({ project: p.name }, { onSuccess: notify.done, onError: notify.failed })}
+                  onClick={() => open.mutate({ project: p.name })}
                 >
                   <TerminalIcon /> Open
                 </Button>
@@ -120,7 +119,6 @@ const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [name, setName] = useState("");
   const info = useInfo();
-  const notify = useNotify();
   const create = useAction(actions.create);
   const invalid = name !== "" && !NAME.test(name);
 
@@ -128,12 +126,10 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
     e.preventDefault();
     if (!name || invalid) return;
     create.mutate(name, {
-      onSuccess: (r) => {
-        notify.done(r);
+      onSuccess: () => {
         setName("");
         onOpenChange(false);
-      },
-      onError: notify.failed,
+      }
     });
   };
 

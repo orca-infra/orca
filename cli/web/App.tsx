@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { NoticeBar, NoticeProvider, link } from "./components/common";
+import { NoticeBar, link } from "./components/common";
+import { NoticeProvider } from "./lib/notice";
 import { useInfo, useProjects } from "./lib/api";
 import { cn } from "./lib/utils";
 import { Forwards } from "./screens/Forwards";

@@ -10,7 +10,8 @@ import { stateOf } from "../present";
 import { migrateCommand, type State } from "../shared/project";
 import { loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings, type BoxSettings, type Effective, type Resources } from "../box-settings";
-import { proxyState, trustCommand } from "../proxy";
+import { proxyState, trustCommand, type ProxyState } from "../proxy";
+import { matchRoute, type Params, type RouteName, type Routes } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
 import { openInTerminal } from "../terminal";
 import { hasTerminals } from "../compat";
@@ -47,71 +48,59 @@ export type ActionResult = { messages: string[] };
 export type CertificateAuthority = { file: string; trust: string | null };
 export type ApiError = { error: string; fix?: string };
 
-/** The dashboard's JSON API over the same core as the command line. Requests are already guarded. */
+/** What the dashboard shows in its header, and needs for new projects */
+export type InfoView = {
+  version: string;
+  proxy: ProxyState;
+  ca: CertificateAuthority;
+  /** Where a new project's code goes, with <name> for its name */
+  newProjectFolder: string;
+};
+
+/** A request to a route: what its path left open, and its body (as sent: anything, until a handler checks it) */
+type Request_ = { params: Params; body: Record<string, unknown> };
+
+/** The dashboard's JSON API over the same core as the command line, answering the routes in shared/routes.ts. Requests are already guarded. */
 export function createApi(ctx: Context, opts: { orca: string; version: string }) {
-  return async (req: Request): Promise<Response | null> => {
-    const url = new URL(req.url);
-    const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-    if (parts[0] !== "api") return null;
-    try {
-      return Response.json(await route(req.method, parts.slice(1), req));
-    } catch (e) {
-      if (e instanceof NotFound) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 404 });
-      if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 400 });
-      return Response.json({ error: String((e as Error)?.message ?? e) } satisfies ApiError, { status: 500 });
-    }
-  };
-
-  async function route(method: string, [what, name, action, arg]: string[], req: Request): Promise<unknown> {
-    if (method === "GET" && what === "info")
-      return {
-        version: opts.version,
-        proxy: await proxyState(ctx),
-        ca: { file: tilde(ctx, caFile(ctx)), trust: trustCommand(ctx) } satisfies CertificateAuthority,
-        // Where a new project's code goes, with <name> for its name
-        newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
-      };
-    if (method === "GET" && what === "sessions")
-      return (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name)).sort((a, b) => b.updated - a.updated).slice(0, 200);
-    if (what !== "projects") throw new NotFound("No such API.");
-
-    if (!name) {
-      if (method === "GET") {
-        const projects = await loadProjects(ctx);
-        const live = await activities(ctx, projects);
-        const points = await pointing();
-        return projects.map((p) => view(p, points, live.get(p.name)));
-      }
-      if (method === "POST") {
-        const workspace = makeRecord(ctx, String((await json(req)).name ?? ""));
-        await openInTerminal(ctx, [opts.orca, "start", workspace]);
-        return done(`Opening ${tilde(ctx, workspace)} in a terminal.`);
-      }
-    }
-
-    const projects = await loadProjects(ctx);
-    const p = projects.find((x) => x.name === name);
-    if (!p) throw new NotFound(`There's no project named "${name}".`, `Projects: ${projects.map((x) => x.name).join(", ") || "none yet"}`);
-
-    if (method === "GET" && !action) {
+  /** One handler per route; the compiler requires each */
+  const HANDLERS: { [K in RouteName]: (r: Request_) => Promise<Routes[K]["result"]> } = {
+    info: async () => ({
+      version: opts.version,
+      proxy: await proxyState(ctx),
+      ca: { file: tilde(ctx, caFile(ctx)), trust: trustCommand(ctx) },
+      newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
+    }),
+    sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name)).sort((a, b) => b.updated - a.updated).slice(0, 200),
+    projects: async () => {
+      const projects = await loadProjects(ctx);
+      const live = await activities(ctx, projects);
+      const points = await pointing();
+      return projects.map((p) => view(p, points, live.get(p.name)));
+    },
+    create: async ({ body }) => {
+      const workspace = makeRecord(ctx, String(body.name ?? ""));
+      await openInTerminal(ctx, [opts.orca, "start", workspace]);
+      return done(`Opening ${tilde(ctx, workspace)} in a terminal.`);
+    },
+    project: async ({ params }) => {
+      const p = await project(params);
       const latest = await latestImage(ctx);
       const container = p.container ? ((await inspectImage(ctx, p.container.image))?.created ?? null) : null;
       const live = p.container?.running && hasTerminals(p.container) ? await activity(ctx, p.container.name) : undefined;
       const terminals = p.container && !hasTerminals(p.container) ? null : (live?.terminals ?? []);
-      return { ...view(p, await pointing(), live), sessions: listSessions(ctx, p.name), terminals, image: { container, newest: latest?.created ?? null } } satisfies ProjectDetail;
-    }
-    const b = method === "GET" ? {} : await json(req);
-
-    if (method === "POST" && action === "open") {
+      return { ...view(p, await pointing(), live), sessions: listSessions(ctx, p.name), terminals, image: { container, newest: latest?.created ?? null } };
+    },
+    open: async ({ params, body }) => {
+      const p = await project(params);
       const folder = startable(p);
-      const session = b.session;
+      const session = body.session;
       if (session !== undefined) {
         if (typeof session !== "string" || !listSessions(ctx, p.name).some((s) => s.id === session))
           throw new OrcaError(`${p.name} has no session ${String(session)}.`);
         await openInTerminal(ctx, [opts.orca, "start", folder, "--", "claude", "--resume", session]);
         return done(`Resuming the session in a new terminal.`);
       }
-      const terminal = b.terminal;
+      const terminal = body.terminal;
       if (terminal !== undefined) {
         const open = p.container?.running ? await listTerminals(ctx, p.container.name) : [];
         if (typeof terminal !== "string" || !open.some((t) => t.name === terminal)) throw new OrcaError(`${p.name} has no open terminal ${String(terminal)}.`);
@@ -120,38 +109,75 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       }
       await openInTerminal(ctx, [opts.orca, "start", folder, "--new"]);
       return done(`Opening a new terminal in ${p.name}.`);
-    }
+    },
     // Just the outcome: not what starting it printed on the way
-    if (method === "POST" && action === "up") return { messages: (await capture((c) => start(c, startable(p), { up: true }))).messages.slice(-1) };
+    up: async ({ params }) => {
+      const p = await project(params);
+      return { messages: (await capture((c) => start(c, startable(p), { up: true }))).messages.slice(-1) };
+    },
     // The page's confirmation already listed the terminals it ends: just the outcome
-    if (method === "POST" && action === "stop") return { messages: (await capture((c) => stop(c, p.name, { yes: true }))).messages.slice(-1) };
-    if (method === "POST" && action === "recreate") {
+    stop: async ({ params }) => {
+      const p = await project(params);
+      return { messages: (await capture((c) => stop(c, p.name, { yes: true }))).messages.slice(-1) };
+    },
+    recreate: async ({ params }) => {
+      const p = await project(params);
       const folder = startable(p);
       if (p.container?.running) throw new OrcaError(`${p.name} is running.`, "Stop it first, then recreate it.");
       await openInTerminal(ctx, [opts.orca, "start", "--fresh", folder]);
       return done(`Recreating ${p.name} in a terminal.`);
-    }
-    if (action === "settings" && method === "GET") {
+    },
+    settings: async ({ params }) => {
+      const p = await project(params);
       const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
-      return { ...effective(ctx, p.name), own: readBoxSettings(ctx, p.name), used, total: await dockerTotal(ctx) } satisfies BoxSettingsView;
-    }
-    if (action === "settings" && method === "POST") {
+      return { ...effective(ctx, p.name), own: readBoxSettings(ctx, p.name), used, total: await dockerTotal(ctx) };
+    },
+    setSettings: async ({ params, body }) => {
+      const p = await project(params);
       const text = (v: unknown) => (v === undefined ? undefined : typeof v === "string" ? v : String(v));
       // The page shows what Docker has beside the form already
-      const r = await capture((c) => settings(c, p.name, { memory: text(b.memory), cpus: text(b.cpus) }));
+      const r = await capture((c) => settings(c, p.name, { memory: text(body.memory), cpus: text(body.cpus) }));
       return { messages: r.messages.filter((m) => !m.startsWith("Docker has")) };
-    }
-    if (action === "forwards" && method === "POST") {
-      const url = typeof b.url === "string" && b.url.trim() ? b.url.trim() : undefined;
-      return capture((c) => forward(c, { project: p.name, add: port(b.port), url }));
-    }
+    },
+    addForward: async ({ params, body }) => {
+      const p = await project(params);
+      const url = typeof body.url === "string" && body.url.trim() ? body.url.trim() : undefined;
+      return capture((c) => forward(c, { project: p.name, add: port(body.port), url }));
+    },
     // A port, or one of its URLs
-    if (action === "forwards" && method === "DELETE" && arg) return capture((c) => forward(c, { project: p.name, remove: /^\d+$/.test(arg) ? port(arg) : arg }));
-    if (method === "POST" && action === "delete") {
-      if (b.confirm !== p.name) throw new OrcaError(`Type ${p.name} to confirm deleting it.`);
-      return capture((c) => del(c, p.name, { home: b.home === true, yes: true }));
+    removeForward: async ({ params }) => {
+      const p = await project(params);
+      const arg = params.arg ?? "";
+      return capture((c) => forward(c, { project: p.name, remove: /^\d+$/.test(arg) ? port(arg) : arg }));
+    },
+    remove: async ({ params, body }) => {
+      const p = await project(params);
+      if (body.confirm !== p.name) throw new OrcaError(`Type ${p.name} to confirm deleting it.`);
+      return capture((c) => del(c, p.name, { home: body.home === true, yes: true }));
+    },
+  };
+
+  return async (req: Request): Promise<Response | null> => {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/") && url.pathname !== "/api") return null;
+    try {
+      const route = matchRoute(req.method, url.pathname);
+      if (!route) throw new NotFound("No such API.");
+      const body = req.method === "GET" ? {} : await json(req);
+      return Response.json(await HANDLERS[route.name]({ params: route.params, body }));
+    } catch (e) {
+      if (e instanceof NotFound) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 404 });
+      if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 400 });
+      return Response.json({ error: String((e as Error)?.message ?? e) } satisfies ApiError, { status: 500 });
     }
-    throw new NotFound("No such API.");
+  };
+
+  /** The project a route names */
+  async function project(params: Params): Promise<Project> {
+    const projects = await loadProjects(ctx);
+    const p = projects.find((x) => x.name === params.project);
+    if (!p) throw new NotFound(`There's no project named "${params.project}".`, `Projects: ${projects.map((x) => x.name).join(", ") || "none yet"}`);
+    return p;
   }
 
   /** Whether each extra address's hostname points at this Mac, looked up once for every project */

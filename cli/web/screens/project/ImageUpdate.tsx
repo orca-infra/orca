@@ -1,12 +1,12 @@
 // When its container isn't on the current image: what recreating keeps and resets.
 import { Button } from "../../components/ui/button";
-import { actions, useAction, type ProjectDetail } from "../../lib/api";
+import { useAction, type ProjectDetail } from "../../lib/api";
 import { RECREATING } from "../../../shared/project";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null);
 
 export function ImageUpdate({ p }: { p: ProjectDetail }) {
-  const recreate = useAction(actions.recreate);
+  const recreate = useAction("recreate");
   const [used, newest] = [when(p.image.container), when(p.image.newest)];
   const running = p.state === "running";
   return (
@@ -23,7 +23,7 @@ export function ImageUpdate({ p }: { p: ProjectDetail }) {
         <dd>{RECREATING.reset}</dd>
       </dl>
       <div className="mt-3 flex items-center gap-3">
-        <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate(p.name)}>
+        <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate({ project: p.name })}>
           Recreate in Terminal
         </Button>
         {running && <span className="text-xs text-muted-foreground">Stop it first.</span>}

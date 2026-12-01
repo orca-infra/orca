@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionResult, BoxSettingsView, ProjectDetail, ProjectView } from "../../server/api";
-import { pathOf, ROUTES, type Params, type RouteName, type Routes } from "../../shared/routes";
+import { pathOf, ROUTES, type ActionName, type BodyOf, type Params, type ResultOf, type RouteName } from "../../shared/routes";
 import { ApiFailure } from "./failure";
 import { useNotify } from "./notice";
 import type { Session } from "../../sessions";
@@ -21,8 +21,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-/** Calls a route of the server's (shared/routes.ts) */
-const call = <K extends RouteName>(name: K, params: Params = {}, body?: Routes[K]["body"]) => request<Routes[K]["result"]>(ROUTES[name].method, pathOf(name, params), body);
+/** Calls a route of the server's (shared/routes.ts); only this file does */
+const call = <K extends RouteName>(name: K, params: Params = {}, body?: BodyOf<K>) => request<ResultOf<K>>(ROUTES[name].method, pathOf(name, params), body);
 
 const LIVE = { refetchInterval: 3000 };
 
@@ -33,22 +33,20 @@ export const useProject = (project: string) => useQuery({ queryKey: ["projects",
 export const useBoxSettings = (project: string) => useQuery({ queryKey: ["projects", project, "settings"], queryFn: () => call("settings", { project }), refetchInterval: 10000 });
 export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => call("sessions"), ...LIVE });
 
-/** An action against the server: its outcome is reported (useNotify), and everything refreshes after it. */
-export function useAction<V>(fn: (v: V) => Promise<ActionResult>) {
+/** What an action is given: its route's params and its body's fields, together */
+type ActionInput<K extends ActionName> = Params & (BodyOf<K> extends object ? BodyOf<K> : unknown);
+
+/**
+ * An action against the server, by its route: the only way the page changes anything. Its outcome
+ * is reported (useNotify) and everything refreshes after it.
+ */
+export function useAction<K extends ActionName>(name: K) {
   const qc = useQueryClient();
   const notify = useNotify();
-  return useMutation({ mutationFn: fn, onSuccess: notify.done, onError: notify.failed, onSettled: () => qc.invalidateQueries() });
+  return useMutation({
+    mutationFn: ({ project, arg, ...body }: ActionInput<K>) => call(name, { project, arg }, body as BodyOf<K>) as Promise<ActionResult>,
+    onSuccess: notify.done,
+    onError: notify.failed,
+    onSettled: () => qc.invalidateQueries(),
+  });
 }
-
-export const actions = {
-  create: (name: string) => call("create", {}, { name }),
-  open: (v: { project: string; session?: string; terminal?: string }) => call("open", { project: v.project }, { session: v.session, terminal: v.terminal }),
-  setBoxSettings: (v: { project: string; memory?: string; cpus?: string }) => call("setSettings", { project: v.project }, { memory: v.memory, cpus: v.cpus }),
-  up: (project: string) => call("up", { project }),
-  stop: (project: string) => call("stop", { project }),
-  recreate: (project: string) => call("recreate", { project }),
-  addForward: (v: { project: string; port: string; url?: string }) => call("addForward", { project: v.project }, { port: v.port, url: v.url }),
-  /** A whole forward by its port, or one of its URLs */
-  removeForward: (v: { project: string; port: number | string }) => call("removeForward", { project: v.project, arg: String(v.port) }),
-  remove: (v: { project: string; confirm: string; home: boolean }) => call("remove", { project: v.project }, { confirm: v.confirm, home: v.home }),
-};

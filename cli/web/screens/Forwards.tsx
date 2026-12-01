@@ -3,14 +3,14 @@ import { LoadError, StateLabel, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { forwardRows, NotPointing, TrustNote } from "../components/forwards";
-import { actions, useAction, useInfo, useProjects, type ProjectView } from "../lib/api";
+import { useAction, useInfo, useProjects, type ProjectView } from "../lib/api";
 import { cn } from "../lib/utils";
 
 /** Every project's forwards, with whether each one can open: the proxy up, and its project running. */
 export function Forwards() {
   const projects = useProjects();
   const info = useInfo();
-  const remove = useAction(actions.removeForward);
+  const remove = useAction("removeForward");
   const forwards = (projects.data ?? []).flatMap((p) => forwardRows(p.name, p.forwards).map((r) => ({ ...r, project: p.name, state: p.state })));
   const proxy = info.data?.proxy;
 
@@ -71,7 +71,7 @@ export function Forwards() {
                       variant="ghost"
                       aria-label={f.label}
                       disabled={remove.isPending}
-                      onClick={() => remove.mutate({ project: f.project, port: f.remove })}
+                      onClick={() => remove.mutate({ project: f.project, arg: String(f.remove) })}
                     >
                       <XIcon />
                     </Button>

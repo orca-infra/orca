@@ -1,14 +1,14 @@
 import { LoadError, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { actions, useAction, useProjects, useSessions } from "../lib/api";
+import { useAction, useProjects, useSessions } from "../lib/api";
 import { ago } from "../lib/utils";
 
 /** Every project's Claude sessions, newest first. */
 export function Sessions() {
   const sessions = useSessions();
   const projects = useProjects();
-  const open = useAction(actions.open);
+  const open = useAction("open");
   const resumable = (project: string) => projects.data?.find((p) => p.name === project)?.state !== "not migrated";
 
   return (

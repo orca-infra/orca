@@ -1,6 +1,6 @@
 import type { Project } from "./projects";
 import type { Activity } from "./terminals";
-import { STATE_SYMBOL, type State } from "./shared/project";
+import type { State } from "./shared/project";
 
 
 export function stateOf(p: Project): State {
@@ -8,7 +8,6 @@ export function stateOf(p: Project): State {
   return p.legacy ? "not migrated" : "no container";
 }
 
-export const symbol = STATE_SYMBOL;
 
 /** What color each state means: green is running, yellow needs the user's action. */
 export const tone: Record<State, "green" | "yellow" | "dim" | undefined> = {

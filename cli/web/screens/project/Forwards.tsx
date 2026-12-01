@@ -5,11 +5,11 @@ import { Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { forwardRows, NotPointing, TrustNote } from "../../components/forwards";
-import { actions, useAction, type ProjectDetail } from "../../lib/api";
+import { useAction, type ProjectDetail } from "../../lib/api";
 
 export function Forwards({ p }: { p: ProjectDetail }) {
-  const add = useAction(actions.addForward);
-  const remove = useAction(actions.removeForward);
+  const add = useAction("addForward");
+  const remove = useAction("removeForward");
   const [port, setPort] = useState("");
   const [url, setUrl] = useState("");
 
@@ -37,7 +37,7 @@ export function Forwards({ p }: { p: ProjectDetail }) {
                     variant="ghost"
                     aria-label={r.label}
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate({ project: p.name, port: r.remove })}
+                    onClick={() => remove.mutate({ project: p.name, arg: String(r.remove) })}
                   >
                     <XIcon />
                   </Button>

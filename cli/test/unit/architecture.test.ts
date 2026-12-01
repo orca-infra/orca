@@ -95,23 +95,28 @@ test("shared/ is pure: it loads nothing but itself, not even Node's modules, so 
   const pure = [...imports].filter(([m]) => layerOf(m) === "shared");
   expect(pure.flatMap(([m, deps]) => deps.filter((d) => layerOf(d) !== "shared").map((d) => `${m} → ${d}`))).toEqual([]);
   expect(pure.flatMap(([m]) => (packages.get(m) ?? []).map((d) => `${m} → ${d}`))).toEqual([]);
+  // Nor reaches a runtime some other way: Node's or Bun's, the browser's, or an import made at run time
+  const runtime = /\b(Bun|process|require|document|window|globalThis)\b|import\.meta|\bimport\(/;
+  expect(pure.map(([m]) => m).filter((m) => runtime.test(code(`${m}.ts`)))).toEqual([]);
 });
 
 /** Things only one module does: what, its owner (and any other module allowed), and code that does it */
 const labels = Object.values(LABELS).map((l) => l.replace(".", "\\.")).join("|");
-const OWNED: { what: string; owners: string[]; pattern: RegExp }[] = [
+const OWNED: { what: string; owners: string[]; pattern: RegExp; within?: "web" }[] = [
   { what: "calling Docker (use docker(), probe() or attach())", owners: ["docker"], pattern: /\.docker\b|\[\s*["'`]docker["'`]\s*\]|\{\s*docker\s*\}\s*=|spawn\(\s*\[\s*["'`]docker["'`]/ },
   { what: "making a path under ~/.orca (use state.ts)", owners: ["state", "context"], pattern: /\borcaDir\b|ORCA_DIR|homedir\(|["'`]\.orca\b/ },
   { what: "writing a Docker label (use LABELS)", owners: ["names"], pattern: new RegExp(`(${labels})\\b|label=orca\\.`) },
   { what: "naming a Docker object or image (use names.ts)", owners: ["names"], pattern: /orca:(latest|previous)\b|["'`]orca-(net|proxy|fallback)\b/ },
   { what: "running something in a container (use in-container.ts)", owners: ["in-container"], pattern: /["'`]exec["'`]/ },
   { what: "naming where folders are mounted (use container-spec.ts)", owners: ["container-spec"], pattern: /["'`]\/(workspace|home\/node)\b/ },
+  { what: "talking to the server from the page (use useAction and the queries in lib/api.ts)", owners: ["web/lib/api"], pattern: /\bfetch\(|\buse(Mutation|Query)\b/, within: "web" },
 ];
-for (const { what, owners, pattern } of OWNED)
+for (const { what, owners, pattern, within } of OWNED)
   test(`only ${owners[0]}.ts does this: ${what}`, () => {
     // The rule is live: its owner does what it describes
     expect(pattern.test(code(`${owners[0]}.ts`))).toBe(true);
-    expect(files.filter((f) => !owners.includes(moduleOf(f)) && pattern.test(code(f)))).toEqual([]);
+    const scope = files.filter((f) => !within || layerOf(moduleOf(f)) === within);
+    expect(scope.filter((f) => !owners.includes(moduleOf(f)) && pattern.test(code(f)))).toEqual([]);
   });
 
 test("the Dockerfile's image generation is the one compat.ts says orca makes", () => {

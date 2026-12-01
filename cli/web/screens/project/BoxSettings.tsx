@@ -4,7 +4,7 @@ import { LoadError, Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Skeleton } from "../../components/ui/skeleton";
-import { actions, useAction, useBoxSettings, type ProjectDetail } from "../../lib/api";
+import { useAction, useBoxSettings, type ProjectDetail } from "../../lib/api";
 
 const GB = 1024 ** 3;
 const gb = (bytes: number) => String(+(bytes / GB).toFixed(1));
@@ -12,7 +12,7 @@ const gb = (bytes: number) => String(+(bytes / GB).toFixed(1));
 /** Its box settings, its container's memory and CPUs, changed at once (orca settings) */
 export function BoxSettings({ p }: { p: ProjectDetail }) {
   const settings = useBoxSettings(p.name);
-  const set = useAction(actions.setBoxSettings);
+  const set = useAction("setSettings");
   // What's typed, until saved; null shows the current value
   const [memory, setMemory] = useState<string | null>(null);
   const [cpus, setCpus] = useState<string | null>(null);

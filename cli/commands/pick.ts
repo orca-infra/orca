@@ -10,7 +10,7 @@ import { del } from "./delete";
 import { list } from "./list";
 import { create } from "./new";
 import { start } from "./start";
-import { RECREATING } from "../shared/project";
+import { HOME_HOLDS, RECREATING } from "../shared/project";
 import { stop } from "./stop";
 import { homeDir, uiLogFile } from "../state";
 
@@ -37,7 +37,7 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
     let home = hasHome && !p.container;
     if (hasHome && p.container && ctx.choose) {
       const answer = await ctx.choose(`Delete what of ${p.name}? Its code is never deleted.`, [
-        { label: "Delete the container, keeping its home (logins, Claude memory, settings)", value: "container" },
+        { label: `Delete the container, keeping its home (${HOME_HOLDS})`, value: "container" },
         { label: "Delete the container and its home", value: "home" },
       ]);
       if (answer === null) return 0;

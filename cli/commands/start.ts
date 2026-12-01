@@ -19,7 +19,7 @@ import { listContainers, type Container } from "../containers";
 import { claimRecord, hasHome, migrated, recordFor } from "../records";
 import { runSteps, type Step } from "../steps";
 import { allForwards } from "../forwards";
-import { migrateCommand, PROJECT_NAME, RECREATING } from "../shared/project";
+import { migrateCommand, PROJECT_NAME, PROJECT_NAME_RULE, RECREATING } from "../shared/project";
 
 export type StartOptions = {
   fresh?: boolean;
@@ -231,7 +231,7 @@ export async function start(c: Context, path: string, opts: StartOptions): Promi
   checkWithout(opts.without ?? [], "--without");
   checkWithout(readConfig(c).without ?? [], `without in ${tilde(c, configFile(c))}`);
   if (!PROJECT_NAME.test(name))
-    throw new OrcaError(`"${name}" can't be used as a project name: use letters, numbers, ".", "_" or "-".`, "Rename the folder, or create a project with: orca new <name>");
+    throw new OrcaError(`"${name}" can't be used as a project name: use ${PROJECT_NAME_RULE}.`, "Rename the folder, or create a project with: orca new <name>");
 
   const container = containerName(name);
   const containers = await listContainers(c);

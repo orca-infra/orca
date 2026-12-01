@@ -28,6 +28,9 @@ export type Project = {
   outdated: boolean;
 };
 
+/** When a project's container (or its older one) last started; ms since epoch, 0 for never */
+export const lastUsed = (p: Project) => Math.max(p.container?.startedAt ?? 0, p.legacy?.startedAt ?? 0);
+
 export async function loadProjects(ctx: Context): Promise<Project[]> {
   const [containers, latest] = await Promise.all([listContainers(ctx), latestImage(ctx)]);
   const names = recordNames(ctx);
@@ -63,7 +66,6 @@ export async function loadProjects(ctx: Context): Promise<Project[]> {
     projects.push({ name, folder: c.workspace, managed: false, container: null, legacy: c, outdated: false });
   }
 
-  const lastUsed = (p: Project) => Math.max(p.container?.startedAt ?? 0, p.legacy?.startedAt ?? 0);
   return projects.sort((a, b) => lastUsed(b) - lastUsed(a) || a.name.localeCompare(b.name));
 }
 

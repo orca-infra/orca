@@ -1,11 +1,11 @@
 // Its Claude sessions, to resume.
 import { Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
-import { actions, useAction, type ProjectDetail } from "../../lib/api";
+import { useAction, type ProjectDetail } from "../../lib/api";
 import { ago } from "../../lib/utils";
 
 export function Sessions({ p }: { p: ProjectDetail }) {
-  const open = useAction(actions.open);
+  const open = useAction("open");
   return (
     <Section title="Claude sessions">
       {p.sessions.length === 0 ? (

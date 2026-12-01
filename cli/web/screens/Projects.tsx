@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
-import { actions, type ProjectView, useAction, useInfo, useProjects } from "../lib/api";
+import { type ProjectView, useAction, useInfo, useProjects } from "../lib/api";
 import { PROJECT_NAME, PROJECT_NAME_RULE } from "../../shared/project";
 
 export function Projects() {
@@ -45,7 +45,7 @@ export function Projects() {
 }
 
 function ProjectTable({ projects }: { projects: ProjectView[] }) {
-  const open = useAction(actions.open);
+  const open = useAction("open");
   return (
     <table className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
@@ -118,13 +118,13 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
 function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [name, setName] = useState("");
   const info = useInfo();
-  const create = useAction(actions.create);
+  const create = useAction("create");
   const invalid = name !== "" && !PROJECT_NAME.test(name);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name || invalid) return;
-    create.mutate(name, {
+    create.mutate({ name }, {
       onSuccess: () => {
         setName("");
         onOpenChange(false);
@@ -155,7 +155,7 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
             </label>
             <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-invalid={invalid} aria-describedby="new-name-help" />
             <p id="new-name-help" className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-              {PROJECT_NAME_RULE}
+              {PROJECT_NAME_RULE.charAt(0).toUpperCase() + PROJECT_NAME_RULE.slice(1)}.
             </p>
           </div>
           <DialogFooter>

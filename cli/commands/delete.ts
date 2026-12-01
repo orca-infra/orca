@@ -9,7 +9,7 @@ import { PROXY } from "../names";
 import { homeDir, ownWorkspaceDir, recordDir } from "../state";
 import { listContainers } from "../containers";
 import { allForwards } from "../forwards";
-import { migrateCommand } from "../shared/project";
+import { HOME_HOLDS, migrateCommand } from "../shared/project";
 
 export type DeleteOptions = { home?: boolean; yes?: boolean };
 
@@ -25,7 +25,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
   if (!p.container && p.legacy)
     throw new OrcaError(
       `${name} only has its container from before project homes, ${p.legacy.name}; Orca doesn't delete those.`,
-      `Migrate it with ${migrateCommand(p.legacy.workspace ? tilde(ctx, p.legacy.workspace) : "<folder>")}, or remove it yourself: docker rm ${p.legacy.name}`,
+      `Migrate it with ${migrateCommand(p.legacy.workspace && tilde(ctx, p.legacy.workspace))}, or remove it yourself: docker rm ${p.legacy.name}`,
     );
   if (p.container?.running)
     throw new OrcaError(`${p.container.name} is running.`, `Stop it first (this ends every terminal in it): orca stop ${name}`);
@@ -39,7 +39,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
 
   const removing = [
     p.container && `container ${p.container.name}`,
-    removeHome && [`the home ${tilde(ctx, home)}: logins, Claude memory and sessions, settings, installed tools`, ...contents(home).map((l) => `    ${l}`)].join("\n"),
+    removeHome && [`the home ${tilde(ctx, home)}: ${HOME_HOLDS}`, ...contents(home).map((l) => `    ${l}`)].join("\n"),
     recordFiles.length && `its record in ${tilde(ctx, record)}: ${recordFiles.join(", ")}`,
   ].filter(Boolean) as string[];
   if (removing.length === 0) {

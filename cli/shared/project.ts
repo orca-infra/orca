@@ -7,13 +7,16 @@ export const STATE_SYMBOL: Record<State, string> = { running: "●", stopped: "�
 
 /** What a project name may be: it names its container, network and folder in ~/.orca */
 export const PROJECT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
-export const PROJECT_NAME_RULE = "Letters, numbers, “.”, “_” or “-”, starting with a letter or number.";
+export const PROJECT_NAME_RULE = "letters, numbers, “.”, “_” or “-”, starting with a letter or number";
+
+/** What a project's home (~) holds, and so what deleting it takes */
+export const HOME_HOLDS = "logins, Claude memory and sessions, settings, installed tools";
 
 /** What recreating a project's container (on another image) keeps, and what it resets */
 export const RECREATING = {
-  kept: "the project folder, ~ (logins, memory, settings, installed tools)",
+  kept: `the project folder, ~ (${HOME_HOLDS})`,
   reset: "everything else in the container, such as system packages",
 };
 
 /** The command that moves a container from before project homes to one (orca-migrate.sh) */
-export const migrateCommand = (folder: string) => `~/orca/orca-migrate.sh ${folder}`;
+export const migrateCommand = (folder: string | null) => `~/orca/orca-migrate.sh ${folder ?? "<folder>"}`;

@@ -8,10 +8,10 @@ import { OrcaError } from "../errors";
 import { tilde, type Context } from "../context";
 import { stateOf } from "../present";
 import { migrateCommand, type State } from "../shared/project";
-import { loadProjects, type Project } from "../projects";
+import { lastUsed, loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings, type BoxSettings, type Effective, type Resources } from "../box-settings";
 import { proxyState, trustCommand, type ProxyState } from "../proxy";
-import { matchRoute, type Params, type RouteName, type Routes } from "../shared/routes";
+import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
 import { openInTerminal } from "../terminal";
 import { hasTerminals } from "../compat";
@@ -57,13 +57,13 @@ export type InfoView = {
   newProjectFolder: string;
 };
 
-/** A request to a route: what its path left open, and its body (as sent: anything, until a handler checks it) */
-type Request_ = { params: Params; body: Record<string, unknown> };
+/** A request to a route: what its path left open, and its body: the route's fields, each as sent (anything, until the handler checks it) */
+type Request_<K extends RouteName> = { params: Params; body: BodyOf<K> extends object ? { [F in keyof BodyOf<K>]?: unknown } : Record<string, never> };
 
 /** The dashboard's JSON API over the same core as the command line, answering the routes in shared/routes.ts. Requests are already guarded. */
 export function createApi(ctx: Context, opts: { orca: string; version: string }) {
   /** One handler per route; the compiler requires each */
-  const HANDLERS: { [K in RouteName]: (r: Request_) => Promise<Routes[K]["result"]> } = {
+  const HANDLERS: { [K in RouteName]: (r: Request_<K>) => Promise<ResultOf<K>> } = {
     info: async () => ({
       version: opts.version,
       proxy: await proxyState(ctx),
@@ -164,7 +164,8 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const route = matchRoute(req.method, url.pathname);
       if (!route) throw new NotFound("No such API.");
       const body = req.method === "GET" ? {} : await json(req);
-      return Response.json(await HANDLERS[route.name]({ params: route.params, body }));
+      const handle = HANDLERS[route.name] as (r: { params: Params; body: Record<string, unknown> }) => Promise<unknown>;
+      return Response.json(await handle({ params: route.params, body }));
     } catch (e) {
       if (e instanceof NotFound) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 404 });
       if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 400 });
@@ -198,14 +199,14 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
         .map((f) => ({ port: f.port, url: urlFor(ctx, f.port, p.name), urls: f.urls.map((url) => ({ url, pointsHere: points.get(parseAddress(url).host) ?? true })) })),
       terminalCount: live?.terminals.length ?? 0,
       keptUp: live?.up ?? false,
-      lastUsed: Math.max(p.container?.startedAt ?? 0, p.legacy?.startedAt ?? 0),
+      lastUsed: lastUsed(p),
     };
   }
 
   /** The folder to start, or why it can't be started from here. */
   function startable(p: Project): string {
     if (!p.container && p.legacy)
-      throw new OrcaError(`${p.name} still has its container from before project homes, ${p.legacy.name}.`, `Migrate it first: ${migrateCommand(p.folder ? tilde(ctx, p.folder) : "<folder>")}`);
+      throw new OrcaError(`${p.name} still has its container from before project homes, ${p.legacy.name}.`, `Migrate it first: ${migrateCommand(p.folder && tilde(ctx, p.folder))}`);
     if (!p.folder) throw new OrcaError(`${p.name} has no project folder on record.`);
     return p.folder;
   }

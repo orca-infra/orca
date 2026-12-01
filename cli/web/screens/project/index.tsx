@@ -3,7 +3,7 @@ import { ArrowLeftIcon, TerminalIcon } from "lucide-react";
 import { LoadError, StateLabel, link } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { actions, useAction, useProject, type ProjectDetail } from "../../lib/api";
+import { useAction, useProject, type ProjectDetail } from "../../lib/api";
 import { migrateCommand } from "../../../shared/project";
 import { ImageUpdate } from "./ImageUpdate";
 import { Terminals } from "./Terminals";
@@ -36,7 +36,7 @@ export function Project({ name }: { name: string }) {
 }
 
 function Detail({ p }: { p: ProjectDetail }) {
-  const open = useAction(actions.open);
+  const open = useAction("open");
   const migrated = p.state !== "not migrated";
   return (
     <>
@@ -58,7 +58,7 @@ function Detail({ p }: { p: ProjectDetail }) {
       {!migrated && (
         <div className="mt-6 rounded-md border border-warning/50 px-4 py-3 text-sm">
           <p>This folder still has its container from before project homes. Migrate it to use it with Orca:</p>
-          <p className="mt-2 font-mono text-xs">{migrateCommand(p.folder ?? "<folder>")}</p>
+          <p className="mt-2 font-mono text-xs">{migrateCommand(p.folder)}</p>
         </div>
       )}
       {p.imageUpdate && <ImageUpdate p={p} />}

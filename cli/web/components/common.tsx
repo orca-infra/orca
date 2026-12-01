@@ -35,7 +35,11 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
   return (
     <div aria-live="polite" className="min-h-0">
       {notice && (
-        <div className={cn("mb-6 flex items-start justify-between gap-4 rounded-md border px-4 py-3 text-sm", notice.kind === "error" ? "border-destructive/40 text-destructive" : "bg-muted/50")}>
+        // An error interrupts a screen reader; other news waits its turn (the area is polite)
+        <div
+          role={notice.kind === "error" ? "alert" : undefined}
+          className={cn("mb-6 flex items-start justify-between gap-4 rounded-md border px-4 py-3 text-sm", notice.kind === "error" ? "border-destructive/40 text-destructive" : "bg-muted/50")}
+        >
           <div className="text-pretty">
             <p>{notice.text}</p>
             {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
@@ -61,7 +65,7 @@ export function LoadError({ error }: { error: unknown }) {
       </div>
     );
   return (
-    <div className="rounded-md border border-destructive/40 px-4 py-3 text-sm text-destructive">
+    <div role="alert" className="rounded-md border border-destructive/40 px-4 py-3 text-sm text-destructive">
       <p>{error instanceof Error ? error.message : String(error)}</p>
       {error instanceof ApiFailure && error.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{error.fix}</p>}
     </div>

@@ -47,7 +47,9 @@ for (const f of files) {
   imports.set(
     moduleOf(f),
     local.map((p) => {
-      const target = normalize(join(dirname(moduleOf(f)), p)).replace(/\.(tsx?|jsx?)$/, "");
+      const path = normalize(join(dirname(moduleOf(f)), p)).replace(/\.(tsx?|jsx?)$/, "");
+      // A folder's import is its index
+      const target = modules.has(path) ? path : `${path}/index`;
       if (!modules.has(target)) unknown.push(`${f} → ${p}`);
       return target;
     }),

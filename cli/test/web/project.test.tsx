@@ -92,6 +92,23 @@ test("box settings: change memory and CPUs at once, then go back to the defaults
   expect(state.containers[0].memory).toBe(8 * 1024 ** 3);
 });
 
+test("box settings: memory typed with its unit, as 12 GB or 12g, is 12 GB", async () => {
+  const { screen, state } = await open("/p/app", [{ name: "app", container: "running" }]);
+  const box = await section(screen, "Box settings");
+  type((await within(box).findByLabelText("Memory, GB")) as HTMLInputElement, "12 GB");
+  fireEvent.click(within(box).getByRole("button", { name: "Save" }));
+  await screen.findByText(/app now has 12 GB of memory/);
+  expect(state.containers[0].memory).toBe(12 * 1024 ** 3);
+});
+
+test("a failed action is an alert, so a screen reader says it at once", async () => {
+  const { screen } = await open("/p/app", [{ name: "app", container: "running" }]);
+  const forwards = await section(screen, "Forwards");
+  type(within(forwards).getByLabelText("Port to forward"), "nope");
+  fireEvent.click(within(forwards).getByRole("button", { name: "Forward" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("isn't a port");
+});
+
 test("a container from before terminals says so, and Stop asks, since it ends any open shells", async () => {
   const { screen } = await open("/p/app", [{ name: "app", container: "running", old: true }]);
   expect(await screen.findByText(/from before terminals/)).toBeTruthy();

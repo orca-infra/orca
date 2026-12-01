@@ -11,7 +11,7 @@ import { list } from "./list";
 import { create } from "./new";
 import { RECREATING, start } from "./start";
 import { stop } from "./stop";
-import { homeDir, uiLogFile } from "../state";
+import { HOME_HOLDS, homeDir, uiLogFile } from "../state";
 
 /** `orca` on its own: the picker; without a terminal, the plain list instead. */
 export async function pick(ctx: Context): Promise<number> {
@@ -36,7 +36,7 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
     let home = hasHome && !p.container;
     if (hasHome && p.container && ctx.choose) {
       const answer = await ctx.choose(`Delete what of ${p.name}? Its code is never deleted.`, [
-        { label: "Delete the container, keeping its home (logins, Claude memory, settings)", value: "container" },
+        { label: `Delete the container, keeping its home (${HOME_HOLDS})`, value: "container" },
         { label: "Delete the container and its home", value: "home" },
       ]);
       if (answer === null) return 0;
@@ -49,7 +49,8 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
   if (!folder) throw new OrcaError(`${p.name} has no project folder on record.`);
   if (choice.action === "update") {
     ctx.print(`Switching ${p.name} to the current image recreates its container.`);
-    for (const line of RECREATING) ctx.print(`  ${line}`);
+    ctx.print(`  Kept:  ${RECREATING.kept}`);
+    ctx.print(`  Reset: ${RECREATING.reset}`);
     if (p.container?.running && !(await stop(ctx, p.name, {}))) return 0;
   }
   return start(ctx, folder, { fresh: choice.action === "update" });

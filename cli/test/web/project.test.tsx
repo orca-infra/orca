@@ -92,6 +92,23 @@ test("box settings: change memory and CPUs at once, then go back to the defaults
   expect(state.containers[0].memory).toBe(8 * 1024 ** 3);
 });
 
+test("box settings: memory typed with its unit, as 12 GB or 12g, is 12 GB", async () => {
+  const { screen, state } = await open("/p/app", [{ name: "app", container: "running" }]);
+  const box = await section(screen, "Box settings");
+  type((await within(box).findByLabelText("Memory, GB")) as HTMLInputElement, "12 GB");
+  fireEvent.click(within(box).getByRole("button", { name: "Save" }));
+  await screen.findByText(/app now has 12 GB of memory/);
+  expect(state.containers[0].memory).toBe(12 * 1024 ** 3);
+});
+
+test("a failed action is an alert, so a screen reader says it at once", async () => {
+  const { screen } = await open("/p/app", [{ name: "app", container: "running" }]);
+  const forwards = await section(screen, "Forwards");
+  type(within(forwards).getByLabelText("Port to forward"), "nope");
+  fireEvent.click(within(forwards).getByRole("button", { name: "Forward" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("isn't a port");
+});
+
 test("a container from before terminals says so, and Stop asks, since it ends any open shells", async () => {
   const { screen } = await open("/p/app", [{ name: "app", container: "running", old: true }]);
   expect(await screen.findByText(/from before terminals/)).toBeTruthy();
@@ -108,7 +125,7 @@ test("forwards: add one, see its address, remove it; a bad port says why", async
   expect(await within(forwards).findByRole("link", { name: "http://3000.app.localhost:7320" })).toBeTruthy();
   expect((port as HTMLInputElement).value).toBe("");
 
-  fireEvent.click(within(forwards).getByRole("button", { name: "Stop forwarding port 3000" }));
+  fireEvent.click(within(forwards).getByRole("button", { name: "Stop forwarding app port 3000" }));
   await gone(() => within(forwards).queryByRole("link", { name: /3000/ }));
 
   type(port, "99999");
@@ -128,7 +145,7 @@ test("forwards: a URL too, what it still needs to open, and removing just it", a
   expect(within(forwards).getByText("127.0.0.1 dev.myapp.com")).toBeTruthy();
   expect(within(forwards).getByText(/certificate authority/)).toBeTruthy();
 
-  fireEvent.click(within(forwards).getByRole("button", { name: "Stop serving port 3000 at https://dev.myapp.com" }));
+  fireEvent.click(within(forwards).getByRole("button", { name: "Stop serving app port 3000 at https://dev.myapp.com" }));
   await gone(() => within(forwards).queryByRole("link", { name: "https://dev.myapp.com" }));
   expect(within(forwards).getByRole("link", { name: "http://3000.app.localhost:7320" })).toBeTruthy();
   expect(within(forwards).queryByText(/certificate authority/)).toBeNull();
@@ -170,11 +187,11 @@ test("delete is unavailable while it runs", async () => {
   expect(screen.getAllByText("Stop it first.").length).toBeGreaterThan(0);
 });
 
-test("a project not migrated yet shows how to migrate it, and nothing that needs its container", async () => {
-  const { screen } = await open("/p/legacy", [{ name: "legacy", notMigrated: true }]);
-  expect(await screen.findByText(/orca-migrate\.sh/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /New terminal/ })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Terminals" })).toBeNull();
+test("a folder still on a container from before project homes: its page has nothing special; a new terminal says how to migrate", async () => {
+  const { screen, launched } = await open("/p/legacy", [{ name: "legacy", notMigrated: true }]);
+  fireEvent.click(await screen.findByRole("button", { name: /New terminal/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("orca-migrate.sh");
+  expect(launched).toHaveLength(0);
 });
 
 test("Claude sessions: Resume continues one in a terminal", async () => {

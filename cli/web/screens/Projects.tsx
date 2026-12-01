@@ -1,11 +1,13 @@
 import { PlusIcon, TerminalIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { LoadError, StateLabel, UpdateFlag, link, useNotify } from "../components/common";
+import { LoadError, StateLabel, UpdateFlag, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
-import { actions, type ProjectView, useAction, useInfo, useProjects } from "../lib/api";
+import { useAction, useInfo, useProjects } from "../lib/api";
+import { PROJECT_NAME, PROJECT_NAME_RULE } from "../../shared/project";
+import { type ProjectView } from "../../shared/views";
 
 export function Projects() {
   const projects = useProjects();
@@ -44,8 +46,7 @@ export function Projects() {
 }
 
 function ProjectTable({ projects }: { projects: ProjectView[] }) {
-  const notify = useNotify();
-  const open = useAction(actions.open);
+  const open = useAction("open");
   return (
     <table className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
@@ -93,20 +94,14 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
               </div>
             </td>
             <td className="py-2.5 text-right">
-              {p.state === "not migrated" ? (
-                <a href={link(`/p/${encodeURIComponent(p.name)}`)} className="text-xs text-warning hover:underline">
-                  Migrate first
-                </a>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={open.isPending && open.variables?.project === p.name}
-                  onClick={() => open.mutate({ project: p.name }, { onSuccess: notify.done, onError: notify.failed })}
-                >
-                  <TerminalIcon /> Open
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={open.isPending && open.variables?.project === p.name}
+                onClick={() => open.mutate({ project: p.name })}
+              >
+                <TerminalIcon /> Open
+              </Button>
             </td>
           </tr>
         ))}
@@ -115,25 +110,20 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
   );
 }
 
-const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
-
 function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [name, setName] = useState("");
   const info = useInfo();
-  const notify = useNotify();
-  const create = useAction(actions.create);
-  const invalid = name !== "" && !NAME.test(name);
+  const create = useAction("create");
+  const invalid = name !== "" && !PROJECT_NAME.test(name);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!name || invalid) return;
-    create.mutate(name, {
-      onSuccess: (r) => {
-        notify.done(r);
+    create.mutate({ name }, {
+      onSuccess: () => {
         setName("");
         onOpenChange(false);
-      },
-      onError: notify.failed,
+      }
     });
   };
 
@@ -144,7 +134,14 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
             <DialogDescription>
-              Its code lives in <code className="font-mono">{info.data?.newProjectFolder.replace("<name>", name || "<name>")}</code>. It opens in a terminal.
+              {info.data ? (
+                <>
+                  Its code lives in <code className="font-mono">{info.data.newProjectFolder.replace("<name>", name || "<name>")}</code>.
+                </>
+              ) : (
+                "Its code lives in orca's folder on this Mac."
+              )}{" "}
+              It opens in a terminal.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
@@ -153,7 +150,7 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
             </label>
             <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-invalid={invalid} aria-describedby="new-name-help" />
             <p id="new-name-help" className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-              Letters, numbers, “.”, “_” or “-”, starting with a letter or number.
+              {PROJECT_NAME_RULE.charAt(0).toUpperCase() + PROJECT_NAME_RULE.slice(1)}.
             </p>
           </div>
           <DialogFooter>

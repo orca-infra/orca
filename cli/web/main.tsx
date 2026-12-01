@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { ApiFailure } from "./lib/api";
+import { ApiFailure } from "./lib/failure";
 
 // Follow the system's light or dark appearance
 const dark = matchMedia("(prefers-color-scheme: dark)");

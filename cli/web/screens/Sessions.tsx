@@ -1,16 +1,13 @@
-import { LoadError, link, useNotify } from "../components/common";
+import { LoadError, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { actions, useAction, useProjects, useSessions } from "../lib/api";
+import { useAction, useSessions } from "../lib/api";
 import { ago } from "../lib/utils";
 
 /** Every project's Claude sessions, newest first. */
 export function Sessions() {
   const sessions = useSessions();
-  const projects = useProjects();
-  const notify = useNotify();
-  const open = useAction(actions.open);
-  const resumable = (project: string) => projects.data?.find((p) => p.name === project)?.state !== "not migrated";
+  const open = useAction("open");
 
   return (
     <>
@@ -55,11 +52,9 @@ export function Sessions() {
                   </td>
                   <td className="hidden py-2.5 pr-4 whitespace-nowrap text-muted-foreground tabular-nums sm:table-cell">{ago(s.updated)}</td>
                   <td className="py-2.5 text-right">
-                    {resumable(s.project) && (
-                      <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: s.project, session: s.id }, { onSuccess: notify.done, onError: notify.failed })}>
-                        Resume
-                      </Button>
-                    )}
+                    <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: s.project, session: s.id })}>
+                      Resume
+                    </Button>
                   </td>
                 </tr>
               ))}

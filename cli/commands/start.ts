@@ -10,15 +10,16 @@ import { applyCreation, checkWithout } from "../creation";
 import { workspaceFile } from "../workspace-file";
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
-import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals } from "../compat";
+import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
 import { activity, checkReady, describe, keepUp, listTerminals, nextName } from "../terminals";
 import { shellArgs, terminalArgs } from "../in-container";
-import { containerName, CURRENT_IMAGE, label, PROJECT_NAME, PROXY } from "../names";
-import { configFile, homeDir } from "../state";
+import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
+import { configFile, HOME_HOLDS, homeDir } from "../state";
 import { listContainers, type Container } from "../containers";
 import { claimRecord, hasHome, migrated, recordFor } from "../records";
 import { runSteps, type Step } from "../steps";
 import { allForwards } from "../forwards";
+import { PROJECT_NAME, PROJECT_NAME_RULE } from "../shared/project";
 
 export type StartOptions = {
   fresh?: boolean;
@@ -102,8 +103,8 @@ const STEPS: Step<Start>[] = [
           ? `${tilde(c, s.folder)} still has its container from before project homes, ${legacy.name}. Starting now would begin with an empty home.`
           : `${tilde(c, s.folder)}'s migration from ${legacy.name} didn't finish, so its home may be incomplete.`,
         !hasHome(c, s.name)
-          ? `Migrate it first: ~/orca/orca-migrate.sh ${tilde(c, s.folder)}`
-          : `Remove the partial copy and migrate again: rm -r ${tilde(c, s.home)} && ~/orca/orca-migrate.sh ${tilde(c, s.folder)}`,
+          ? `Migrate it first: ${migrateCommand(tilde(c, s.folder))}`
+          : `Remove the partial copy and migrate again: rm -r ${tilde(c, s.home)} && ${migrateCommand(tilde(c, s.folder))}`,
       );
     },
   },
@@ -230,7 +231,7 @@ export async function start(c: Context, path: string, opts: StartOptions): Promi
   checkWithout(opts.without ?? [], "--without");
   checkWithout(readConfig(c).without ?? [], `without in ${tilde(c, configFile(c))}`);
   if (!PROJECT_NAME.test(name))
-    throw new OrcaError(`"${name}" can't be used as a project name: use letters, numbers, ".", "_" or "-".`, "Rename the folder, or create a project with: orca new <name>");
+    throw new OrcaError(`"${name}" can't be used as a project name: use ${PROJECT_NAME_RULE}.`, "Rename the folder, or create a project with: orca new <name>");
 
   const container = containerName(name);
   const containers = await listContainers(c);
@@ -306,8 +307,8 @@ async function plainShell(ctx: Context, name: string, container: string, running
 
 const count = (n: number) => `${n} terminal${n === 1 ? "" : "s"}`;
 
-/** What recreating a container on a newer image keeps, and what it resets. */
-export const RECREATING = ["Kept:  the project folder, ~ (logins, memory, settings, installed tools)", "Reset: everything else in the container, such as system packages"];
+/** What recreating a project's container (on another image) keeps, and what it resets */
+export const RECREATING = { kept: `the project folder, ~ (${HOME_HOLDS})`, reset: "everything else in the container, such as system packages" };
 
 async function noticeOutdated(ctx: Context, used: string, folder: string, name: string) {
   const latest = await latestImage(ctx);
@@ -322,6 +323,7 @@ async function noticeOutdated(ctx: Context, used: string, folder: string, name: 
       : "Not on the current image: this container was made from another orca image.",
   );
   ctx.print(`  To switch:  orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
-  for (const line of RECREATING) ctx.print(`  ${line}`);
+  ctx.print(`  Kept:  ${RECREATING.kept}`);
+  ctx.print(`  Reset: ${RECREATING.reset}`);
   ctx.print();
 }

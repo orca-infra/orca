@@ -12,7 +12,7 @@ import { type Container } from "./containers";
  * This list is the deprecations' source: what orca says about them comes from it.
  * To deprecate one: set its status to { deprecated: "yyyy-mm-dd" }; `orca start` then says to
  * recreate such containers before that date. To remove one: set it to "removed", delete its
- * files and the helpers below that check for it (beforeHomes; hasTerminals, imageHasTerminals); the compiler finds
+ * files and the helpers below for it (beforeHomes, migrateCommand; hasTerminals, imageHasTerminals); the compiler finds
  * every caller.
  * compat.test.ts checks the list is well formed.
  */
@@ -53,6 +53,12 @@ export const OLDER: Older[] = [
     status: "supported",
   },
 ];
+
+/**
+ * How a container from before project homes moves to one: orca-migrate.sh, from orca's repo where
+ * it was developed. Removed with the before-homes generation, which no one else ever had.
+ */
+export const migrateCommand = (folder: string | null) => `~/orca/orca-migrate.sh ${folder ?? "<folder>"}`;
 
 /** A generation from labels: the label itself, or, on images before it, what they have. */
 export function labelGeneration(labels: Record<string, string>): number {

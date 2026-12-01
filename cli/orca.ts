@@ -19,7 +19,7 @@ import { realContext } from "./context";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
 import { drawView, show, VIEW_COMMAND } from "./ui/show";
-import { uiLogFile } from "./state";
+import { HOME_HOLDS, uiLogFile } from "./state";
 import { projectAt } from "./records";
 
 const HELP = `orca: each project in its own container, with its own home
@@ -59,7 +59,7 @@ Usage:
       --without <feature>   as for start
   orca list [--json]        list projects and their state
   orca delete <project>     delete a project's container
-      --home                also delete its home (logins, memory, settings)
+      --home                also delete its home (${HOME_HOLDS})
       --yes                 don't ask to confirm
   orca forward [port]       make a port in this project's container reachable from the Mac,
                             at http://<port>.<project>.localhost:7320 (no port: list them)

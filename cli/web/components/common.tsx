@@ -1,22 +1,21 @@
 import { ArrowUpIcon } from "lucide-react";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import type { State } from "../../present";
-import { ApiFailure } from "../lib/api";
+import type { ReactNode } from "react";
+import type { Notice } from "../lib/notice";
+import { STATE_SYMBOL, type State } from "../../shared/project";
+import { ApiFailure } from "../lib/failure";
 import { cn } from "../lib/utils";
 
-const SYMBOL: Record<State, string> = { running: "●", stopped: "○", "no container": "–", "not migrated": "!" };
 const TONE: Record<State, string> = {
   running: "text-success",
   stopped: "text-foreground",
   "no container": "text-muted-foreground",
-  "not migrated": "text-warning",
 };
 
 /** A project's state: always a symbol and a word, so it reads without color. */
 export function StateLabel({ state, className }: { state: State; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", TONE[state], className)}>
-      <span aria-hidden>{SYMBOL[state]}</span>
+      <span aria-hidden>{STATE_SYMBOL[state]}</span>
       {state}
     </span>
   );
@@ -31,34 +30,15 @@ export function UpdateFlag() {
   );
 }
 
-/** What happened after an action, or what went wrong and how to fix it, shown under the header. */
-type Notice = { kind: "info" | "error"; text: string; fix?: string } | null;
-const NoticeContext = createContext<(n: Notice) => void>(() => {});
-
-export function NoticeProvider({ children, render }: { children: ReactNode; render: (n: Notice, clear: () => void) => ReactNode }) {
-  const [notice, setNotice] = useState<Notice>(null);
-  return (
-    <NoticeContext.Provider value={setNotice}>
-      {render(notice, () => setNotice(null))}
-      {children}
-    </NoticeContext.Provider>
-  );
-}
-
-/** Reports an action's outcome in the notice area. */
-export function useNotify() {
-  const set = useContext(NoticeContext);
-  return {
-    done: (r: { messages: string[] }) => set({ kind: "info", text: r.messages.filter(Boolean).join(" ") }),
-    failed: (e: unknown) => set({ kind: "error", text: e instanceof Error ? e.message : String(e), fix: e instanceof ApiFailure ? e.fix : undefined }),
-  };
-}
-
 export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   return (
     <div aria-live="polite" className="min-h-0">
       {notice && (
-        <div className={cn("mb-6 flex items-start justify-between gap-4 rounded-md border px-4 py-3 text-sm", notice.kind === "error" ? "border-destructive/40 text-destructive" : "bg-muted/50")}>
+        // An error interrupts a screen reader; other news waits its turn (the area is polite)
+        <div
+          role={notice.kind === "error" ? "alert" : undefined}
+          className={cn("mb-6 flex items-start justify-between gap-4 rounded-md border px-4 py-3 text-sm", notice.kind === "error" ? "border-destructive/40 text-destructive" : "bg-muted/50")}
+        >
           <div className="text-pretty">
             <p>{notice.text}</p>
             {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
@@ -84,7 +64,7 @@ export function LoadError({ error }: { error: unknown }) {
       </div>
     );
   return (
-    <div className="rounded-md border border-destructive/40 px-4 py-3 text-sm text-destructive">
+    <div role="alert" className="rounded-md border border-destructive/40 px-4 py-3 text-sm text-destructive">
       <p>{error instanceof Error ? error.message : String(error)}</p>
       {error instanceof ApiFailure && error.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{error.fix}</p>}
     </div>

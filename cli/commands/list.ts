@@ -1,6 +1,6 @@
 import { generation, olderFor } from "../compat";
 import { tilde, type Context } from "../context";
-import { keptBy, stateOf, symbol, IMAGE_UPDATE } from "../present";
+import { IMAGE_UPDATE, keptBy, stateOf, symbol } from "../present";
 import { loadProjects } from "../projects";
 import { proxyState } from "../proxy";
 import { activities } from "../terminals";

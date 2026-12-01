@@ -19,11 +19,13 @@ test("each project's state, open terminals, image update and forwards", async ()
   expect((await row(screen, "fresh")).textContent).toContain("no container");
 });
 
-test("a project not migrated yet points to its page, not Open", async () => {
-  const { screen } = await open("/", [{ name: "legacy", notMigrated: true }]);
+test("a folder still on a container from before project homes is just one without its container; opening it says how to migrate", async () => {
+  const { screen, launched } = await open("/", [{ name: "legacy", notMigrated: true }]);
   const r = await row(screen, "legacy");
-  expect(within(r).getByText("Migrate first")).toBeTruthy();
-  expect(within(r).queryByRole("button", { name: /Open/ })).toBeNull();
+  expect(within(r).getByText("no container")).toBeTruthy();
+  fireEvent.click(within(r).getByRole("button", { name: /Open/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("orca-migrate.sh");
+  expect(launched).toHaveLength(0);
 });
 
 test("Open starts a terminal on the Mac and says so", async () => {

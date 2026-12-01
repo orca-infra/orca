@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApi } from "../../server/api";
+import { pathOf, ROUTES, type Params, type RouteName } from "../../shared/routes";
 import { fakeContext } from "../support/fake";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -205,4 +206,27 @@ test("info gives the version and the proxy's state", async () => {
   const { body } = await t.call("GET", "/api/info");
   expect(body).toMatchObject({ version: "abc1234", proxy: { port: 7320, ports: [], running: false } });
   expect(body.ca.file).toBe("~/.orca/proxy/orca-ca.crt");
+});
+
+test("every route that changes something answers with what it did, so the page always has an outcome to show", async () => {
+  const t = setup();
+  // One working request per such route, in an order where each can succeed; a new route needs one here
+  const examples: Record<string, { params?: Params; body?: unknown }> = {
+    create: { body: { name: "made" } },
+    open: { params: { project: "app" } },
+    setSettings: { params: { project: "app" }, body: { memory: "12g" } },
+    addForward: { params: { project: "app" }, body: { port: "3000" } },
+    removeForward: { params: { project: "app", arg: "3000" } },
+    up: { params: { project: "app" } },
+    stop: { params: { project: "app" } },
+    recreate: { params: { project: "app" } },
+    remove: { params: { project: "app" }, body: { confirm: "app", home: false } },
+  };
+  const actions = (Object.keys(ROUTES) as RouteName[]).filter((r) => ROUTES[r].method !== "GET");
+  expect(actions.filter((r) => !(r in examples))).toEqual([]);
+  for (const [name, { params, body }] of Object.entries(examples)) {
+    const { status, body: result } = await t.call(ROUTES[name as RouteName].method, pathOf(name as RouteName, params), body);
+    expect({ name, status }).toEqual({ name, status: 200 });
+    expect({ name, said: result.messages.some((m: string) => m.trim()) }).toEqual({ name, said: true });
+  }
 });

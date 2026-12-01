@@ -2,7 +2,7 @@ import { XIcon } from "lucide-react";
 import { LoadError, StateLabel, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { NotPointing, TrustNote } from "../components/forwards";
+import { forwardRows, NotPointing, TrustNote } from "../components/forwards";
 import { actions, useAction, useInfo, useProjects, type ProjectView } from "../lib/api";
 import { cn } from "../lib/utils";
 
@@ -11,13 +11,7 @@ export function Forwards() {
   const projects = useProjects();
   const info = useInfo();
   const remove = useAction(actions.removeForward);
-  // One row per address: a forward's usual one (removing it removes the forward), then any URLs it was given
-  const forwards = (projects.data ?? []).flatMap((p) =>
-    p.forwards.flatMap((f) => [
-      { url: f.url, port: f.port, pointsHere: true, remove: f.port as number | string, label: `Stop forwarding ${p.name} port ${f.port}`, project: p.name, state: p.state },
-      ...f.urls.map((u) => ({ url: u.url, port: f.port, pointsHere: u.pointsHere, remove: u.url, label: `Stop serving ${p.name} port ${f.port} at ${u.url}`, project: p.name, state: p.state })),
-    ]),
-  );
+  const forwards = (projects.data ?? []).flatMap((p) => forwardRows(p.name, p.forwards).map((r) => ({ ...r, project: p.name, state: p.state })));
   const proxy = info.data?.proxy;
 
   return (

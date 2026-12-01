@@ -108,7 +108,7 @@ test("forwards: add one, see its address, remove it; a bad port says why", async
   expect(await within(forwards).findByRole("link", { name: "http://3000.app.localhost:7320" })).toBeTruthy();
   expect((port as HTMLInputElement).value).toBe("");
 
-  fireEvent.click(within(forwards).getByRole("button", { name: "Stop forwarding port 3000" }));
+  fireEvent.click(within(forwards).getByRole("button", { name: "Stop forwarding app port 3000" }));
   await gone(() => within(forwards).queryByRole("link", { name: /3000/ }));
 
   type(port, "99999");
@@ -128,7 +128,7 @@ test("forwards: a URL too, what it still needs to open, and removing just it", a
   expect(within(forwards).getByText("127.0.0.1 dev.myapp.com")).toBeTruthy();
   expect(within(forwards).getByText(/certificate authority/)).toBeTruthy();
 
-  fireEvent.click(within(forwards).getByRole("button", { name: "Stop serving port 3000 at https://dev.myapp.com" }));
+  fireEvent.click(within(forwards).getByRole("button", { name: "Stop serving app port 3000 at https://dev.myapp.com" }));
   await gone(() => within(forwards).queryByRole("link", { name: "https://dev.myapp.com" }));
   expect(within(forwards).getByRole("link", { name: "http://3000.app.localhost:7320" })).toBeTruthy();
   expect(within(forwards).queryByText(/certificate authority/)).toBeNull();

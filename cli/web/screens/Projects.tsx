@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { actions, type ProjectView, useAction, useInfo, useProjects } from "../lib/api";
+import { PROJECT_NAME, PROJECT_NAME_RULE } from "../../shared/project";
 
 export function Projects() {
   const projects = useProjects();
@@ -114,13 +115,11 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
   );
 }
 
-const NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
-
 function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const [name, setName] = useState("");
   const info = useInfo();
   const create = useAction(actions.create);
-  const invalid = name !== "" && !NAME.test(name);
+  const invalid = name !== "" && !PROJECT_NAME.test(name);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -140,7 +139,14 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
             <DialogDescription>
-              Its code lives in <code className="font-mono">{info.data?.newProjectFolder.replace("<name>", name || "<name>")}</code>. It opens in a terminal.
+              {info.data ? (
+                <>
+                  Its code lives in <code className="font-mono">{info.data.newProjectFolder.replace("<name>", name || "<name>")}</code>.
+                </>
+              ) : (
+                "Its code lives in orca's folder on this Mac."
+              )}{" "}
+              It opens in a terminal.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">
@@ -149,7 +155,7 @@ function NewProject({ open, onOpenChange }: { open: boolean; onOpenChange: (v: b
             </label>
             <Input id="new-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus aria-invalid={invalid} aria-describedby="new-name-help" />
             <p id="new-name-help" className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-              Letters, numbers, “.”, “_” or “-”, starting with a letter or number.
+              {PROJECT_NAME_RULE}
             </p>
           </div>
           <DialogFooter>

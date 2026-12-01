@@ -1,4 +1,4 @@
-import { useInfo } from "../lib/api";
+import { useInfo, type ProjectView } from "../lib/api";
 
 /** Under an extra address whose hostname the Mac doesn't send to itself: the line that would. */
 export function NotPointing({ url }: { url: string }) {
@@ -29,4 +29,12 @@ export function TrustNote({ urls }: { urls: string[] }) {
       )}
     </p>
   );
+}
+
+/** One row per address of a project's forwards: each forward's usual address first (removing it removes the forward), then the URLs it was given */
+export function forwardRows(project: string, forwards: ProjectView["forwards"]) {
+  return forwards.flatMap((f) => [
+    { url: f.url, port: f.port, pointsHere: true, remove: f.port as number | string, label: `Stop forwarding ${project} port ${f.port}` },
+    ...f.urls.map((u) => ({ url: u.url, port: f.port, pointsHere: u.pointsHere, remove: u.url as number | string, label: `Stop serving ${project} port ${f.port} at ${u.url}` })),
+  ]);
 }

@@ -6,9 +6,10 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
-import { NotPointing, TrustNote } from "../components/forwards";
+import { forwardRows, NotPointing, TrustNote } from "../components/forwards";
 import { actions, useAction, useBoxSettings, useProject, type ProjectDetail } from "../lib/api";
 import { ago } from "../lib/utils";
+import { migrateCommand, RECREATING } from "../../shared/project";
 
 export function Project({ name }: { name: string }) {
   const project = useProject(name);
@@ -56,7 +57,7 @@ function Detail({ p }: { p: ProjectDetail }) {
       {!migrated && (
         <div className="mt-6 rounded-md border border-warning/50 px-4 py-3 text-sm">
           <p>This folder still has its container from before project homes. Migrate it to use it with Orca:</p>
-          <p className="mt-2 font-mono text-xs">~/orca/orca-migrate.sh {p.folder}</p>
+          <p className="mt-2 font-mono text-xs">{migrateCommand(p.folder ?? "<folder>")}</p>
         </div>
       )}
       {p.imageUpdate && <ImageUpdate p={p} />}
@@ -84,9 +85,9 @@ function ImageUpdate({ p }: { p: ProjectDetail }) {
       </p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 text-muted-foreground">
         <dt>Kept</dt>
-        <dd>the project folder, ~ (logins, memory, settings, installed tools)</dd>
+        <dd>{RECREATING.kept}</dd>
         <dt>Reset</dt>
-        <dd>everything else in the container, such as system packages</dd>
+        <dd>{RECREATING.reset}</dd>
       </dl>
       <div className="mt-3 flex items-center gap-3">
         <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate(p.name)}>
@@ -191,18 +192,14 @@ function Forwards({ p }: { p: ProjectDetail }) {
     if (!port) return;
     add.mutate({ project: p.name, port, url: url || undefined }, { onSuccess: () => (setPort(""), setUrl("")) });
   };
-  // A forward's usual address first, then any URLs it was given; removing the usual one removes the forward
-  const rows = p.forwards.flatMap((f) => [
-    { key: f.url, url: f.url, port: f.port, pointsHere: true, remove: f.port, label: `Stop forwarding port ${f.port}` },
-    ...f.urls.map((u) => ({ key: u.url, url: u.url, port: f.port, pointsHere: u.pointsHere, remove: u.url, label: `Stop serving port ${f.port} at ${u.url}` })),
-  ]);
+  const rows = forwardRows(p.name, p.forwards);
 
   return (
     <Section title="Forwards" aside={<span className="text-xs text-muted-foreground">Servers must listen on 0.0.0.0</span>}>
       {rows.length > 0 && (
         <ul className="mb-3 divide-y rounded-md border text-sm">
           {rows.map((r) => (
-            <li key={r.key} className="px-3 py-2">
+            <li key={r.url} className="px-3 py-2">
               <div className="flex items-center justify-between gap-4">
                 <a href={r.url} target="_blank" rel="noreferrer" className="truncate font-mono text-xs hover:underline">
                   {r.url}

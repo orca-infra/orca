@@ -1,11 +1,10 @@
 import { generation, olderFor } from "../compat";
 import { tilde, type Context } from "../context";
-import { keptBy, stateOf, IMAGE_UPDATE } from "../present";
+import { IMAGE_UPDATE, keptBy, stateOf, symbol } from "../present";
 import { loadProjects } from "../projects";
 import { proxyState } from "../proxy";
 import { activities } from "../terminals";
 import { allForwards, urlFor } from "../forwards";
-import { STATE_SYMBOL } from "../shared/project";
 
 export async function list(ctx: Context, opts: { json?: boolean }): Promise<void> {
   const projects = await loadProjects(ctx);
@@ -34,7 +33,7 @@ export async function list(ctx: Context, opts: { json?: boolean }): Promise<void
   const width = Math.max(...projects.map((p) => p.name.length));
   const label = (p: (typeof projects)[number]) => {
     const kept = keptBy(live.get(p.name));
-    return `${STATE_SYMBOL[stateOf(p)]} ${stateOf(p)}${kept ? `, ${kept}` : ""}`;
+    return `${symbol[stateOf(p)]} ${stateOf(p)}${kept ? `, ${kept}` : ""}`;
   };
   const stateWidth = Math.max(...projects.map((p) => label(p).length));
   for (const p of projects) {

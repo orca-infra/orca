@@ -18,11 +18,9 @@ export function Sessions({ p }: { p: ProjectDetail }) {
               <span className="truncate">{s.title}</span>
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-muted-foreground tabular-nums">{ago(s.updated)}</span>
-                {p.state !== "not migrated" && (
-                  <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, session: s.id })}>
-                    Resume
-                  </Button>
-                )}
+                <Button size="sm" variant="ghost" onClick={() => open.mutate({ project: p.name, session: s.id })}>
+                  Resume
+                </Button>
               </div>
             </li>
           ))}

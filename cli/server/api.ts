@@ -6,7 +6,7 @@ import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError } from "../errors";
 import { tilde, type Context } from "../context";
-import { stateOf } from "../present";
+import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
@@ -56,7 +56,6 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
         sessions: listSessions(ctx, p.name).map(sessionView),
         terminals,
         image: { container, newest: latest?.created ?? null },
-        migrate: p.legacy && !p.container ? migrateCommand(p.folder && tilde(ctx, p.folder)) : null,
       };
     },
     open: async ({ params, body }) => {
@@ -163,7 +162,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     return {
       name: p.name,
       folder: p.folder ? tilde(ctx, p.folder) : null,
-      state: stateOf(p),
+      state: sharedState(p),
       imageUpdate: p.outdated,
       managed: p.managed,
       forwards: allForwards(ctx)

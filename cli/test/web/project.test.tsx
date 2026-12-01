@@ -187,11 +187,11 @@ test("delete is unavailable while it runs", async () => {
   expect(screen.getAllByText("Stop it first.").length).toBeGreaterThan(0);
 });
 
-test("a project not migrated yet shows how to migrate it, and nothing that needs its container", async () => {
-  const { screen } = await open("/p/legacy", [{ name: "legacy", notMigrated: true }]);
-  expect(await screen.findByText(/orca-migrate\.sh/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /New terminal/ })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Terminals" })).toBeNull();
+test("a folder still on a container from before project homes: its page has nothing special; a new terminal says how to migrate", async () => {
+  const { screen, launched } = await open("/p/legacy", [{ name: "legacy", notMigrated: true }]);
+  fireEvent.click(await screen.findByRole("button", { name: /New terminal/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("orca-migrate.sh");
+  expect(launched).toHaveLength(0);
 });
 
 test("Claude sessions: Resume continues one in a terminal", async () => {

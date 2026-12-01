@@ -1,8 +1,7 @@
 import { Box, Text, useApp, useInput } from "ink";
 import { useState } from "react";
-import { IMAGE_UPDATE, stateOf, tone } from "../present";
+import { IMAGE_UPDATE, stateOf, symbol, tone } from "../present";
 import type { Project } from "../projects";
-import { STATE_SYMBOL } from "../shared/project";
 
 export type Choice = { action: "start" | "update" | "delete"; project: string } | { action: "new" } | { action: "quit" };
 
@@ -38,7 +37,7 @@ export function Picker({
 
   const tilde = (p: string) => (p === home || p.startsWith(home + "/") ? "~" + p.slice(home.length) : p);
   const nameWidth = Math.max(0, ...projects.map((p) => p.name.length));
-  const label = (p: Project) => `${STATE_SYMBOL[stateOf(p)]} ${stateOf(p)}${kept[p.name] ? `, ${kept[p.name]}` : ""}`;
+  const label = (p: Project) => `${symbol[stateOf(p)]} ${stateOf(p)}${kept[p.name] ? `, ${kept[p.name]}` : ""}`;
   const stateWidth = Math.max(0, ...projects.map((p) => label(p).length));
 
   return (

@@ -94,20 +94,14 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
               </div>
             </td>
             <td className="py-2.5 text-right">
-              {p.state === "not migrated" ? (
-                <a href={link(`/p/${encodeURIComponent(p.name)}`)} className="text-xs text-warning hover:underline">
-                  Migrate first
-                </a>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={open.isPending && open.variables?.project === p.name}
-                  onClick={() => open.mutate({ project: p.name })}
-                >
-                  <TerminalIcon /> Open
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={open.isPending && open.variables?.project === p.name}
+                onClick={() => open.mutate({ project: p.name })}
+              >
+                <TerminalIcon /> Open
+              </Button>
             </td>
           </tr>
         ))}

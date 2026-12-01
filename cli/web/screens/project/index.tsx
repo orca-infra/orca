@@ -37,7 +37,6 @@ export function Project({ name }: { name: string }) {
 
 function Detail({ p }: { p: ProjectDetail }) {
   const open = useAction("open");
-  const migrated = p.state !== "not migrated";
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -48,25 +47,17 @@ function Detail({ p }: { p: ProjectDetail }) {
             <span className="font-mono text-xs text-muted-foreground">{p.folder}</span>
           </div>
         </div>
-        {migrated && (
-          <Button onClick={() => open.mutate({ project: p.name })} disabled={open.isPending}>
-            <TerminalIcon /> New terminal
-          </Button>
-        )}
+        <Button onClick={() => open.mutate({ project: p.name })} disabled={open.isPending}>
+          <TerminalIcon /> New terminal
+        </Button>
       </div>
 
-      {!migrated && (
-        <div className="mt-6 rounded-md border border-warning/50 px-4 py-3 text-sm">
-          <p>This folder still has its container from before project homes. Migrate it to use it with Orca:</p>
-          <p className="mt-2 font-mono text-xs">{p.migrate}</p>
-        </div>
-      )}
       {p.imageUpdate && <ImageUpdate p={p} />}
-      {migrated && <Terminals p={p} />}
-      {migrated && <Forwards p={p} />}
-      {migrated && <BoxSettings p={p} />}
+      <Terminals p={p} />
+      <Forwards p={p} />
+      <BoxSettings p={p} />
       <Sessions p={p} />
-      {migrated && <Danger p={p} />}
+      <Danger p={p} />
     </>
   );
 }

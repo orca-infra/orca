@@ -53,8 +53,6 @@ export type ProjectDetail = ProjectView & {
   /** Open terminals; null when its container is from an image before terminals */
   terminals: TerminalView[] | null;
   image: { container: string | null; newest: string | null };
-  /** For a project still on a container from before project homes: the command that moves it */
-  migrate: string | null;
 };
 
 /** Where a box setting comes from */

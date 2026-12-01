@@ -9,7 +9,6 @@ const TONE: Record<State, string> = {
   running: "text-success",
   stopped: "text-foreground",
   "no container": "text-muted-foreground",
-  "not migrated": "text-warning",
 };
 
 /** A project's state: always a symbol and a word, so it reads without color. */

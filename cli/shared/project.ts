@@ -3,8 +3,8 @@
 // Rules, not wording: each side says things its own way.
 
 /** One word-and-symbol state per project */
-export type State = "running" | "stopped" | "no container" | "not migrated";
-export const STATE_SYMBOL: Record<State, string> = { running: "●", stopped: "○", "no container": "–", "not migrated": "!" };
+export type State = "running" | "stopped" | "no container";
+export const STATE_SYMBOL: Record<State, string> = { running: "●", stopped: "○", "no container": "–" };
 
 /** What a project name may be: it names its container, network and folder in ~/.orca */
 export const PROJECT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;

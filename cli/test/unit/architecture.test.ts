@@ -21,10 +21,10 @@ const transpiler = new Bun.Transpiler({ loader: "tsx" });
 /** The code as it runs: without comments or types, so the rules see what code does, not what comments mention */
 const code = (f: string) => transpiler.transformSync(source(f));
 
-/** Lowest first: a module may load modules only from its own layer or below */
-const LAYERS = ["core", "ui", "commands", "server", "entry"] as const;
+/** Lowest first: a module may load modules only from its own layer or below. shared/ is pure, for the browser too */
+const LAYERS = ["shared", "core", "ui", "commands", "server", "entry"] as const;
 /** Folders of cli/, and the layer each is; a new one needs a place here */
-const FOLDERS: Record<string, (typeof LAYERS)[number] | "web"> = { ui: "ui", commands: "commands", server: "server", web: "web" };
+const FOLDERS: Record<string, (typeof LAYERS)[number] | "web"> = { shared: "shared", ui: "ui", commands: "commands", server: "server", web: "web" };
 function layerOf(m: string): (typeof LAYERS)[number] | "web" {
   if (m === "orca" || m === "build") return "entry";
   if (!m.includes("/")) return "core";
@@ -35,11 +35,13 @@ function layerOf(m: string): (typeof LAYERS)[number] | "web" {
 
 /** Each module's local imports that load at runtime (every form: import, export … from, import(), require), as Bun's parser finds them */
 const imports = new Map<string, string[]>();
+/** And its packages (node:fs, react, …) */
+const packages = new Map<string, string[]>();
 const unknown: string[] = [];
 for (const f of files) {
-  const local = transpiler
-    .scanImports(source(f))
-    .map((i) => i.path)
+  const all = transpiler.scanImports(source(f)).map((i) => i.path);
+  packages.set(moduleOf(f), all.filter((p) => !p.startsWith(".")));
+  const local = all
     .filter((p) => p.startsWith("."))
     .filter((p) => !p.endsWith(".html") && !p.endsWith(".css"));
   imports.set(
@@ -82,9 +84,15 @@ test(`modules import only from their own layer or below (${LAYERS.join(" < ")})`
   expect(upward).toEqual([]);
 });
 
-test("the web UI takes only types from outside itself (it runs in the browser)", () => {
-  const outside = [...imports].filter(([m]) => layerOf(m) === "web").flatMap(([m, deps]) => deps.filter((d) => layerOf(d) !== "web").map((d) => `${m} → ${d}`));
+test("the web UI takes only types from outside itself and shared/ (it runs in the browser)", () => {
+  const outside = [...imports].filter(([m]) => layerOf(m) === "web").flatMap(([m, deps]) => deps.filter((d) => !["web", "shared"].includes(layerOf(d))).map((d) => `${m} → ${d}`));
   expect(outside).toEqual([]);
+});
+
+test("shared/ is pure: it loads nothing but itself, not even Node's modules, so the browser can use it", () => {
+  const pure = [...imports].filter(([m]) => layerOf(m) === "shared");
+  expect(pure.flatMap(([m, deps]) => deps.filter((d) => layerOf(d) !== "shared").map((d) => `${m} → ${d}`))).toEqual([]);
+  expect(pure.flatMap(([m]) => (packages.get(m) ?? []).map((d) => `${m} → ${d}`))).toEqual([]);
 });
 
 /** Things only one module does: what, its owner (and any other module allowed), and code that does it */

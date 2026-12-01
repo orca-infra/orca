@@ -9,6 +9,7 @@ import { PROXY } from "../names";
 import { homeDir, ownWorkspaceDir, recordDir } from "../state";
 import { listContainers } from "../containers";
 import { allForwards } from "../forwards";
+import { migrateCommand } from "../shared/project";
 
 export type DeleteOptions = { home?: boolean; yes?: boolean };
 
@@ -24,7 +25,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
   if (!p.container && p.legacy)
     throw new OrcaError(
       `${name} only has its container from before project homes, ${p.legacy.name}; Orca doesn't delete those.`,
-      `Migrate it with ~/orca/orca-migrate.sh, or remove it yourself: docker rm ${p.legacy.name}`,
+      `Migrate it with ${migrateCommand(p.legacy.workspace ? tilde(ctx, p.legacy.workspace) : "<folder>")}, or remove it yourself: docker rm ${p.legacy.name}`,
     );
   if (p.container?.running)
     throw new OrcaError(`${p.container.name} is running.`, `Stop it first (this ends every terminal in it): orca stop ${name}`);

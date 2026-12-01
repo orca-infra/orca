@@ -9,7 +9,8 @@ import { show } from "../ui/show";
 import { del } from "./delete";
 import { list } from "./list";
 import { create } from "./new";
-import { RECREATING, start } from "./start";
+import { start } from "./start";
+import { RECREATING } from "../shared/project";
 import { stop } from "./stop";
 import { homeDir, uiLogFile } from "../state";
 
@@ -49,7 +50,8 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
   if (!folder) throw new OrcaError(`${p.name} has no project folder on record.`);
   if (choice.action === "update") {
     ctx.print(`Switching ${p.name} to the current image recreates its container.`);
-    for (const line of RECREATING) ctx.print(`  ${line}`);
+    ctx.print(`  Kept:  ${RECREATING.kept}`);
+    ctx.print(`  Reset: ${RECREATING.reset}`);
     if (p.container?.running && !(await stop(ctx, p.name, {}))) return 0;
   }
   return start(ctx, folder, { fresh: choice.action === "update" });

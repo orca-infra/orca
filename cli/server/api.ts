@@ -6,7 +6,8 @@ import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError } from "../errors";
 import { tilde, type Context } from "../context";
-import { stateOf, type State } from "../present";
+import { stateOf } from "../present";
+import { migrateCommand, type State } from "../shared/project";
 import { loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings, type BoxSettings, type Effective, type Resources } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
@@ -178,7 +179,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
   /** The folder to start, or why it can't be started from here. */
   function startable(p: Project): string {
     if (!p.container && p.legacy)
-      throw new OrcaError(`${p.name} still has its container from before project homes, ${p.legacy.name}.`, `Migrate it first: ~/orca/orca-migrate.sh ${p.folder ? tilde(ctx, p.folder) : ""}`.trim());
+      throw new OrcaError(`${p.name} still has its container from before project homes, ${p.legacy.name}.`, `Migrate it first: ${migrateCommand(p.folder ? tilde(ctx, p.folder) : "<folder>")}`);
     if (!p.folder) throw new OrcaError(`${p.name} has no project folder on record.`);
     return p.folder;
   }

@@ -1,20 +1,14 @@
 import type { Project } from "./projects";
 import type { Activity } from "./terminals";
+import { STATE_SYMBOL, type State } from "./shared/project";
 
-/** One word-and-symbol state per project, shared by `orca list` and the picker. */
-export type State = "running" | "stopped" | "no container" | "not migrated";
 
 export function stateOf(p: Project): State {
   if (p.container) return p.container.running ? "running" : "stopped";
   return p.legacy ? "not migrated" : "no container";
 }
 
-export const symbol: Record<State, string> = {
-  running: "●",
-  stopped: "○",
-  "no container": "–",
-  "not migrated": "!",
-};
+export const symbol = STATE_SYMBOL;
 
 /** What color each state means: green is running, yellow needs the user's action. */
 export const tone: Record<State, "green" | "yellow" | "dim" | undefined> = {

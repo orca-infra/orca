@@ -1,10 +1,9 @@
 import { ArrowUpIcon } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import type { State } from "../../present";
+import { STATE_SYMBOL, type State } from "../../shared/project";
 import { ApiFailure } from "../lib/api";
 import { cn } from "../lib/utils";
 
-const SYMBOL: Record<State, string> = { running: "●", stopped: "○", "no container": "–", "not migrated": "!" };
 const TONE: Record<State, string> = {
   running: "text-success",
   stopped: "text-foreground",
@@ -16,7 +15,7 @@ const TONE: Record<State, string> = {
 export function StateLabel({ state, className }: { state: State; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap", TONE[state], className)}>
-      <span aria-hidden>{SYMBOL[state]}</span>
+      <span aria-hidden>{STATE_SYMBOL[state]}</span>
       {state}
     </span>
   );

@@ -3,7 +3,8 @@ import { OrcaError } from "../errors";
 import { type Context } from "../context";
 import { start, type StartOptions } from "./start";
 import { ownWorkspaceDir, projectPathFile, recordDir } from "../state";
-import { PROJECT_NAME } from "../names";
+import { PROJECT_NAME } from "../shared/project";
+
 
 
 /** Makes a project whose code lives in ~/.orca/projects/<name>/workspace, then starts it. */

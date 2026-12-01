@@ -1,33 +1,30 @@
 import { OrcaError } from "../errors";
-import { type Context } from "../context";
+import { type Context, type Message } from "../context";
 import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { hasTerminals } from "../compat";
 import { describe, listTerminals } from "../terminals";
 
-/** Stops a project's container, after saying which terminals that ends; whether it's stopped now. */
-export async function stop(ctx: Context, name: string, opts: { yes?: boolean }): Promise<boolean> {
+/** Stops a project's container, after saying which terminals that ends; its outcome, and whether it's stopped now. */
+export async function stop(ctx: Context, name: string, opts: { yes?: boolean }): Promise<Message & { stopped: boolean }> {
   const projects = await loadProjects(ctx);
   const p = projects.find((x) => x.name === name);
   if (!p) throw new OrcaError(`There's no project named "${name}".`, `Projects: ${projects.map((x) => x.name).join(", ") || "none yet"}`);
   if (!p.container?.running) {
-    ctx.say("outcome", `${name} isn't running.`);
-    return true;
+    return { text: `${name} isn't running.`, stopped: true };
   }
   const open = hasTerminals(p.container) ? await listTerminals(ctx, p.container.name) : [];
   if (open.length) {
-    ctx.say("detail", `Stopping ${name} ends its ${open.length === 1 ? "terminal" : `${open.length} terminals`}, and whatever runs in them:`);
-    for (const t of open) ctx.say("detail", `  ${describe(t)}`);
-    ctx.say("detail", "Claude conversations in them can be continued later with claude --resume.");
+    ctx.say(`Stopping ${name} ends its ${open.length === 1 ? "terminal" : `${open.length} terminals`}, and whatever runs in them:`);
+    for (const t of open) ctx.say(`  ${describe(t)}`);
+    ctx.say("Claude conversations in them can be continued later with claude --resume.");
     if (!opts.yes) {
       if (!ctx.ask) throw new OrcaError("Stopping needs confirmation, and there's no terminal to ask on.", `Run it with --yes: orca stop ${name} --yes`);
       if (!/^y(es)?$/i.test((await ctx.ask(`Stop ${name}? [y/N] `)).trim())) {
-        ctx.say("outcome", "Not stopped.");
-        return false;
+        return { text: "Not stopped.", stopped: false };
       }
     }
   }
   await docker(ctx, ["stop", p.container.name]);
-  ctx.say("outcome", `Stopped ${name}.`);
-  return true;
+  return { text: `Stopped ${name}.`, stopped: true };
 }

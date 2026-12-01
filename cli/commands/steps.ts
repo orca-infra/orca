@@ -36,10 +36,8 @@ export async function runSteps<S>(ctx: Context, steps: Step<S>[], s: S): Promise
 /** Says what failed and what going on without it means, and asks; with no one to ask, or a no, the failure stands. */
 async function goOnWithout(ctx: Context, e: unknown, failed: string, skipping: string, question: string) {
   if (!ctx.ask) throw e;
-  const detail = e instanceof Error ? e.message : String(e);
-  const fix = e instanceof OrcaError && e.fix ? `\n  ${e.fix}` : "";
-  ctx.warn("detail", `${failed}: ${detail}${fix}`);
-  ctx.warn("detail", `  ${skipping}`);
+  ctx.warn({ text: `${failed}: ${e instanceof Error ? e.message : String(e)}`, fix: e instanceof OrcaError ? e.fix : undefined });
+  ctx.warn({ text: skipping });
   if (!/^(y(es)?)?$/i.test((await ctx.ask(`${question} [Y/n] `)).trim())) throw e;
-  ctx.say("detail");
+  ctx.say();
 }

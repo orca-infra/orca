@@ -9,13 +9,13 @@ import { REMOTE_IMAGE } from "../names";
 export type SelfUpdate = { version: string; built: string; execPath: string; fetch: typeof fetch; platform: string; arch: string };
 
 export async function update(ctx: Context, opts: { self: SelfUpdate | false }): Promise<void> {
-  ctx.say("progress", `Image: checking ${REMOTE_IMAGE}…`);
+  ctx.say(`Image: checking ${REMOTE_IMAGE}…`);
   await pull(ctx, REMOTE_IMAGE, "If the image is private: gh auth token | docker login ghcr.io -u <github-user> --password-stdin");
   const pulled = await inspectImage(ctx, REMOTE_IMAGE);
-  if (!pulled || !(await makeCurrent(ctx, pulled))) ctx.say("outcome", "Image: up to date.");
+  if (!pulled || !(await makeCurrent(ctx, pulled))) ctx.say("Image: up to date.");
   else {
-    ctx.say("outcome", "Image: updated. Containers switch to it when recreated; `orca start` says when one isn't on it.");
-    ctx.say("detail", "  The one it replaces is kept: orca image use previous goes back to it.");
+    ctx.say("Image: updated. Containers switch to it when recreated; `orca start` says when one isn't on it.");
+    ctx.say("  The one it replaces is kept: orca image use previous goes back to it.");
   }
 
   if (opts.self) await updateSelf(ctx, opts.self);
@@ -23,12 +23,12 @@ export async function update(ctx: Context, opts: { self: SelfUpdate | false }): 
 
 async function updateSelf(ctx: Context, s: SelfUpdate) {
   if (s.version === "dev") {
-    ctx.say("outcome", "orca: running from source, so not updating itself.");
+    ctx.say("orca: running from source, so not updating itself.");
     return;
   }
   const latest = (await (await get(s, "latest/download/version")).text()).trim();
   if (latest === s.version) {
-    ctx.say("outcome", "orca: up to date.");
+    ctx.say("orca: up to date.");
     return;
   }
   await installBuild(ctx, s, latest);
@@ -46,7 +46,7 @@ export async function installBuild(ctx: Context, s: SelfUpdate, version: string)
   const exists = await s.fetch(`${RELEASES}/download/cli-${version}/${asset}.sha256`).catch(() => null);
   if (!exists?.ok) throw new OrcaError(`There's no published build ${version} for ${asset.slice(5)}.`, "See what's published: orca self ls");
   const expected = (await exists.text()).trim().split(/\s+/)[0];
-  ctx.say("progress", `orca: downloading ${version}…`);
+  ctx.say(`orca: downloading ${version}…`);
   const binary = await download(await get(s, `download/cli-${version}/${asset}`));
   const actual = new Bun.CryptoHasher("sha256").update(binary).digest("hex");
   if (actual !== expected) throw new OrcaError(`The downloaded orca doesn't match its published checksum; not installing it.`);
@@ -61,9 +61,9 @@ export async function installBuild(ctx: Context, s: SelfUpdate, version: string)
   } catch {
     throw new OrcaError(`Can't replace ${s.execPath}.`, `Reinstall it: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/cli/install.sh | bash`);
   }
-  ctx.say("outcome", `orca: now ${version} (was ${s.version}). The one it replaces is kept: orca self use previous goes back to it.`);
+  ctx.say(`orca: now ${version} (was ${s.version}). The one it replaces is kept: orca self use previous goes back to it.`);
 
-  ctx.say("detail", `  What's changed: https://github.com/${REPO}/blob/${version}/CHANGELOG.md`);
+  ctx.say(`  What's changed: https://github.com/${REPO}/blob/${version}/CHANGELOG.md`);
 }
 
 /** Reads a download, showing how far along it is when there's a terminal to show it in. */

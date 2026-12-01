@@ -10,12 +10,12 @@ import { list } from "./commands/list";
 import { create } from "./commands/new";
 import { pick } from "./commands/pick";
 import { settings } from "./commands/settings";
-import { start } from "./commands/start";
+import { keepRunning, start } from "./commands/start";
 import { stop } from "./commands/stop";
 import { update } from "./commands/update";
 import { BUILT, VERSION } from "./release";
 import { OrcaError } from "./errors";
-import { realContext } from "./context";
+import { realContext, tell, type Message } from "./context";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
 import { drawView, show, VIEW_COMMAND } from "./ui/show";
@@ -129,6 +129,8 @@ async function main(all: string[]): Promise<number> {
   // Questions answered with the arrow keys, when there's a terminal to ask on
   if (ctx.ask) ctx.choose = (question, options) => show(uiLogFile(ctx), "choose", { question, options });
   const [command, ...args] = positionals;
+  /** A command's outcome, printed last; exit 0 */
+  const told = (m: Message) => (tell(ctx, m), 0);
   const one = (what: string) => {
     if (args.length !== 1) throw new OrcaError(`orca ${command} takes one ${what}.`, `orca ${command} <${what}>`);
     return args[0];
@@ -141,11 +143,11 @@ async function main(all: string[]): Promise<number> {
       if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca start [folder] -- <command>");
       return start(ctx, args[0] ?? ".", { fresh: values.fresh, command: inner, new: values.new, terminal: values.terminal, without: values.without, image: values.image });
     case "up":
-      return start(ctx, args[0] ?? ".", { up: true, fresh: values.fresh, without: values.without, image: values.image });
+      return keepRunning(ctx, args[0] ?? ".", { fresh: values.fresh, without: values.without, image: values.image }).then(told);
     case "stop": {
       const project = args[0] ?? projectAt(ctx, process.cwd());
       if (!project) throw new OrcaError("This folder isn't in a project.", "orca stop <project>");
-      return stop(ctx, project, { yes: values.yes }).then(() => 0);
+      return stop(ctx, project, { yes: values.yes }).then(told);
     }
     case "settings":
       if (args.length > 1) throw new OrcaError("orca settings takes one project.", "orca settings <project> --memory 12g");
@@ -153,7 +155,7 @@ async function main(all: string[]): Promise<number> {
         memory: values.memory,
         cpus: values.cpus,
         defaults: values.defaults,
-      }).then(() => 0);
+      }).then(told);
     case "new":
       return create(ctx, one("name"), { without: values.without });
     case "list":
@@ -161,7 +163,7 @@ async function main(all: string[]): Promise<number> {
       return list(ctx, { json: values.json }).then(() => 0);
     case "delete":
     case "rm":
-      return del(ctx, one("project"), { home: values.home, yes: values.yes }).then(() => 0);
+      return del(ctx, one("project"), { home: values.home, yes: values.yes }).then(told);
     case "forward": {
       const project = values.project ?? projectAt(ctx, process.cwd());
       if (!project) throw new OrcaError("This folder isn't in a project.", "Run it from a project folder, or pass --project <name>");
@@ -172,7 +174,7 @@ async function main(all: string[]): Promise<number> {
       if (args.length > 1) throw new OrcaError("orca forward takes one port.", "orca forward <port>");
       // --remove takes a port, or one of a port's URLs
       const remove = values.remove !== undefined && /^[a-z]+:/i.test(values.remove) ? values.remove : port(values.remove);
-      return forward(ctx, { project, add: port(args[0]), url: values.url, remove }).then(() => 0);
+      return forward(ctx, { project, add: port(args[0]), url: values.url, remove }).then(told);
     }
     case "serve":
       return serve(ctx, { open: !values["no-open"] });

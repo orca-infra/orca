@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { OrcaError } from "../errors";
-import { tilde, type Context } from "../context";
+import { tilde, type Context, type Message } from "../context";
 import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { removeNetwork, syncProxy } from "../proxy";
@@ -17,7 +17,7 @@ export type DeleteOptions = { home?: boolean; yes?: boolean };
  * Removes a project's container; with --home, also its home.
  * Never touches the project's code.
  */
-export async function del(ctx: Context, name: string, opts: DeleteOptions): Promise<void> {
+export async function del(ctx: Context, name: string, opts: DeleteOptions): Promise<Message> {
   const projects = await loadProjects(ctx);
   const p = projects.find((x) => x.name === name);
   if (!p)
@@ -43,20 +43,18 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
     recordFiles.length && `its record in ${tilde(ctx, record)}: ${recordFiles.join(", ")}`,
   ].filter(Boolean) as string[];
   if (removing.length === 0) {
-    ctx.say("outcome", `${name} has no container${existsSync(home) ? "; its home stays unless you pass --home" : ""}. Nothing to delete.`);
-    return;
+    return { text: `${name} has no container${existsSync(home) ? "; its home stays unless you pass --home" : ""}. Nothing to delete.` };
   }
 
-  ctx.say("detail", `Deleting ${name}:`);
-  for (const r of removing) ctx.say("detail", `  - ${r}`);
+  ctx.say(`Deleting ${name}:`);
+  for (const r of removing) ctx.say(`  - ${r}`);
   const kept = [p.folder && `the code in ${tilde(ctx, p.folder)}`, !removeHome && existsSync(home) && `the home ${tilde(ctx, home)}`].filter(Boolean);
-  if (kept.length) ctx.say("detail", `Kept: ${kept.join("; ")}`);
+  if (kept.length) ctx.say(`Kept: ${kept.join("; ")}`);
 
   if (!opts.yes) {
     if (!ctx.ask) throw new OrcaError("Deleting needs confirmation, and there's no terminal to ask on.", `Run it with --yes: orca delete ${name}${opts.home ? " --home" : ""} --yes`);
     if ((await ctx.ask(`Type ${name} to delete: `)).trim() !== name) {
-      ctx.say("outcome", "Nothing deleted.");
-      return;
+      return { text: "Nothing deleted." };
     }
   }
 
@@ -64,12 +62,12 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
   if (removeHome) {
     rmSync(home, { recursive: true, force: true });
     if (removeRecord) rmSync(record, { recursive: true, force: true });
-    else if (readdirSync(record).length) ctx.say("detail", `The code stays in ${tilde(ctx, ownWorkspaceDir(ctx, name))}; remove it yourself if you don't need it.`);
+    else if (readdirSync(record).length) ctx.warn({ text: `The code stays in ${tilde(ctx, ownWorkspaceDir(ctx, name))}.`, fix: "Remove it yourself if you don't need it." });
   }
   // The project's network goes with its container
   if (p.container) await removeNetwork(ctx, name);
   if (allForwards(ctx).length || (await listContainers(ctx)).some((c) => c.name === PROXY)) await syncProxy(ctx);
-  ctx.say("outcome", `Deleted.`);
+  return { text: `Deleted ${name}.` };
 }
 
 /** What's in a folder, as lines: its top-level entries, largest first, with their sizes. */

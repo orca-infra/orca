@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { settings } from "../../commands/settings";
 import { start } from "../../commands/start";
 import { formatMemory, memorySetting, parseCpus, parseMemory } from "../../box-settings";
-import { fakeContext } from "../support/fake";
+import { fakeContext, told } from "../support/fake";
 
 const GB = 1024 ** 3;
 
@@ -38,7 +38,7 @@ test("memory and CPUs are read the ways people write them, and nonsense says wha
 test("changing a project's box settings changes its container at once, without recreating it, and keeps them", async () => {
   const t = fakeContext();
   const { record } = project(t);
-  await settings(t.ctx, "app", { memory: "12g", cpus: "6" });
+  await told(t, settings(t.ctx, "app", { memory: "12g", cpus: "6" }));
   expect(t.calls).toContainEqual(["update", `--memory=${12 * GB}`, `--memory-swap=${24 * GB}`, "--cpus=6", "orca-app"]);
   expect(t.calls.some((c) => c[0] === "rm" || c[0] === "run")).toBe(false);
   expect(t.state.containers[0]).toMatchObject({ running: true, memory: 12 * GB, cpus: 6 });
@@ -50,18 +50,18 @@ test("showing them says where each comes from, what it uses now, and what Docker
   const t = fakeContext();
   project(t);
   t.state.containers[0].used = "2.1GiB";
-  await settings(t.ctx, "app", { memory: "12g" });
-  await settings(t.ctx, "app", {});
+  await told(t, settings(t.ctx, "app", { memory: "12g" }));
+  await told(t, settings(t.ctx, "app", {}));
   expect(t.output()).toContain("app: 12 GB of memory (its own), 4 CPUs (orca's default)");
-  expect(t.output()).toContain("Using 2.1GiB of memory now.");
+  expect(t.output()).toContain("using 2.1GiB of memory now");
   expect(t.output()).toContain("Docker has 16 GB and 10 CPUs in all, shared by every container.");
 });
 
 test('"default" goes back to the defaults', async () => {
   const t = fakeContext();
   const { record } = project(t);
-  await settings(t.ctx, "app", { memory: "12g" });
-  await settings(t.ctx, "app", { memory: "default" });
+  await told(t, settings(t.ctx, "app", { memory: "12g" }));
+  await told(t, settings(t.ctx, "app", { memory: "default" }));
   expect(t.state.containers[0].memory).toBe(8 * GB);
   expect(existsSync(join(record, "box-settings.json"))).toBe(false);
 });
@@ -73,8 +73,8 @@ test("new defaults go into config.json as boxSettings, keeping its other setting
   project(t, "app");
   project(t, "big");
   project(t, "new", null);
-  await settings(t.ctx, "big", { memory: "14g" });
-  await settings(t.ctx, null, { defaults: true, memory: "10g", cpus: "5" });
+  await told(t, settings(t.ctx, "big", { memory: "14g" }));
+  await told(t, settings(t.ctx, null, { defaults: true, memory: "10g", cpus: "5" }));
   expect(config(t)).toEqual({ proxyPort: 7400, boxSettings: { memory: "10g", cpus: 5 } });
   expect(t.state.containers.find((c) => c.name === "orca-app")).toMatchObject({ memory: 10 * GB, cpus: 5 });
   // big keeps its own memory, and takes the new CPUs
@@ -87,14 +87,14 @@ test("more CPUs than Docker has is refused; more memory is allowed, with a warni
   const t = fakeContext();
   project(t);
   await expect(settings(t.ctx, "app", { cpus: "12" })).rejects.toMatchObject({ message: "Docker has 10 CPUs, so a container can't have 12." });
-  await settings(t.ctx, "app", { memory: "20g" });
+  await told(t, settings(t.ctx, "app", { memory: "20g" }));
   expect(t.output()).toContain("more memory than Docker has (16 GB)");
 });
 
 test("a container made later gets its box settings, and start brings an existing one up to date", async () => {
   const t = fakeContext();
   const { folder } = project(t, "app", null);
-  await settings(t.ctx, "app", { memory: "12g", cpus: "6" });
+  await told(t, settings(t.ctx, "app", { memory: "12g", cpus: "6" }));
   await start(t.ctx, folder, { up: true });
   const run = t.calls.find((c) => c[0] === "run")!;
   expect(run).toContain(`--memory=${12 * GB}`);

@@ -55,15 +55,15 @@ export async function fallback(ctx: Context, path: string, opts: { kind?: string
   // Kept when it exits, since the work is in it until pushed
   const name = fallbackName(project ?? basename(folder));
   if (kind === "no-folders" && (await listContainers(ctx)).some((c) => c.name === name)) {
-    ctx.say("detail", `Back into ${name}, as you left it. docker rm ${name} removes it once your work is pushed.`);
+    ctx.say(`Back into ${name}, as you left it. docker rm ${name} removes it once your work is pushed.`);
     if (!opts.command?.length) return attach(ctx, ["start", "-ai", name]);
     await docker(ctx, ["start", name]);
     return attach(ctx, shellArgs(name, opts.command));
   }
-  if (kind === "no-folders") ctx.say("detail", "In it: gh auth login, then cd ~ && gh repo clone <owner>/<repo>, then claude. Push before you're done; exiting keeps it, and orca fallback goes back in.");
-  if (kind === "fresh-home") ctx.say("detail", "A fresh home: log in to Claude and gh inside. It's thrown away when you exit; your folder isn't.");
+  if (kind === "no-folders") ctx.say("In it: gh auth login, then cd ~ && gh repo clone <owner>/<repo>, then claude. Push before you're done; exiting keeps it, and orca fallback goes back in.");
+  if (kind === "fresh-home") ctx.say("A fresh home: log in to Claude and gh inside. It's thrown away when you exit; your folder isn't.");
   const args = fallbackArgs({ kind, folder, home, image: ref, name, command: opts.command });
-  ctx.say("detail", `Running (to paste if orca won't run): docker ${args.map(quote).join(" ")}`);
+  ctx.say(`Running (to paste if orca won't run): docker ${args.map(quote).join(" ")}`);
   if (kind === "no-folders" && opts.command?.length) {
     // Its shell keeps it going in the background; the command runs beside it
     await docker(ctx, ["run", "-d", ...args.slice(1)]);

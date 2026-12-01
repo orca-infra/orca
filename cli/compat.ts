@@ -79,15 +79,14 @@ export const imageHasTerminals = (image: { generation: number }) => image.genera
 export const olderFor = (c: Container) => OLDER.filter((o) => generation(c) < o.below);
 
 /**
- * Refuses a container from a removed generation; for one from a deprecated generation, returns
- * what to tell the user (null otherwise). `recreate` is the command that makes it current again.
+ * Refuses a container in any removed generation; otherwise returns the deprecated ones it's in,
+ * each with the date its support ends (none: fully supported). `recreate` is the command that
+ * makes it current, for the refusal; the caller words the rest.
  */
-export function checkSupported(c: Container, recreate: string): string | null {
-  for (const o of olderFor(c)) {
-    if (o.status === "removed")
-      throw new OrcaError(`${c.name} was made by an older orca (${o.id}: ${o.what}), which this one no longer supports.`, `Recreate it (keeps the folder and the home): ${recreate}`);
-    if (typeof o.status === "object")
-      return `${c.name} was made by an older orca (${o.id}), supported until ${o.status.deprecated}. Recreate it before then (keeps the folder and the home): ${recreate}`;
-  }
-  return null;
+export function checkSupported(c: Container, recreate: string): { id: string; until: string }[] {
+  const older = olderFor(c);
+  const removed = older.find((o) => o.status === "removed");
+  if (removed)
+    throw new OrcaError(`${c.name} was made by an older orca (${removed.id}: ${removed.what}), which this one no longer supports.`, `Recreate it (keeps the folder and the home): ${recreate}`);
+  return older.flatMap((o) => (typeof o.status === "object" ? [{ id: o.id, until: o.status.deprecated }] : []));
 }

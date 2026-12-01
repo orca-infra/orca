@@ -11,8 +11,14 @@ export const WORKSPACE_FILE = "workspace-file";
 const MARK = "// Made by orca start";
 /** Folders the repo search never looks in, besides hidden ones: what's in them isn't a repo to edit */
 export const SKIPPED = ["node_modules"];
-const DEPTH = 3;
-const RULES = `looked for git repos up to ${DEPTH} levels down, skipping hidden folders and ${SKIPPED.join(", ")}`;
+/** How many levels below the folder's top the search looks */
+export const DEPTH = 3;
+
+/** What happened to the workspace file: written (new or changed), or the user's own and not matching the repos; null for nothing new */
+export type WorkspaceNews =
+  | { wrote: { file: string; repos: string[]; created: boolean } }
+  | { usersFile: { file: string; missing: string[]; notThere: string[] } }
+  | null;
 
 /**
  * Writes <project>.code-workspace in a folder that holds git repos below its top: a root for the
@@ -20,14 +26,14 @@ const RULES = `looked for git repos up to ${DEPTH} levels down, skipping hidden 
  * change, but only while its first line is orca's; without that line, it's the user's, and orca
  * says once when the repos it would list have changed.
  */
-/** Writes or checks the workspace file; returns what to tell the user (nothing when there's no news). */
-export function workspaceFile(ctx: Places, name: string, folder: string, without: string[]): string[] {
-  if (without.includes(WORKSPACE_FILE)) return [];
+/** Writes or checks the workspace file; returns what happened (null when nothing new did). The caller words it. */
+export function workspaceFile(ctx: Places, name: string, folder: string, without: string[]): WorkspaceNews {
+  if (without.includes(WORKSPACE_FILE)) return null;
   const repos = findRepos(folder);
   const file = join(folder, `${name}.code-workspace`);
   const old = existsSync(file) ? readFileSync(file, "utf8") : null;
   if (old !== null && !old.startsWith(MARK)) return noticeUsersFile(ctx, name, file, old, repos);
-  if (!repos.length) return [];
+  if (!repos.length) return null;
   const workspace = {
     folders: [{ name, path: "." }, ...repos.map((path) => ({ path }))],
     // Editors apply this in every root: a repo another one has a folder at the same path as stays
@@ -38,31 +44,30 @@ export function workspaceFile(ctx: Places, name: string, folder: string, without
 // when repos are added or removed; to keep your own version, remove this comment.
 ${JSON.stringify(workspace, null, 2)}
 `;
-  if (text === old) return [];
+  if (text === old) return null;
   writeFileSync(file, text);
-  const n = `${repos.length} repo${repos.length === 1 ? "" : "s"}`;
-  return [`Workspace file: ${name}.code-workspace, ${old === null ? `with ${n}` : `updated: ${n}`}: ${repos.join(", ")}`, `  It ${RULES}.${old === null ? " Open it in VS Code or Cursor." : ""}`];
+  return { wrote: { file: `${name}.code-workspace`, repos, created: old === null } };
 }
 
 /** The user's own workspace file: left as it is, saying once (per difference) how it differs from the folder: repos it doesn't list, and folders it lists that aren't in the folder. */
-function noticeUsersFile(ctx: Places, name: string, file: string, text: string, repos: string[]): string[] {
+function noticeUsersFile(ctx: Places, name: string, file: string, text: string, repos: string[]): WorkspaceNews {
   let listed: string[];
   try {
     // JSON with comments: whole-line ones are all orca reads past; anything else, it can't tell
     const w = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "")) as { folders?: { path?: string }[] };
     listed = (w.folders ?? []).map((f) => (f.path ?? "").replace(/^\.\//, "").replace(/\/$/, "")).filter((p) => p && p !== ".");
   } catch {
-    return [];
+    return null;
   }
   const missing = repos.filter((r) => !listed.includes(r));
   const notThere = listed.filter((p) => !existsSync(join(file, "..", p)));
   const seen = workspaceNoticeFile(ctx, name);
   const now = JSON.stringify({ missing, notThere });
-  if (!missing.length && !notThere.length) return (rmSync(seen, { force: true }), []);
-  if (existsSync(seen) && readFileSync(seen, "utf8") === now) return [];
+  if (!missing.length && !notThere.length) return (rmSync(seen, { force: true }), null);
+  if (existsSync(seen) && readFileSync(seen, "utf8") === now) return null;
+  // Said once per difference: the caller shows it as a warning, which every place shows
   writeFileSync(seen, now);
-  const parts = [missing.length && `doesn't list ${missing.join(", ")}`, notThere.length && `lists ${notThere.join(", ")}, which ${notThere.length === 1 ? "isn't" : "aren't"} in the folder`].filter(Boolean);
-  return [`Workspace file: ${name}.code-workspace is yours (no orca mark), so it's left as it is; it ${parts.join(", and ")}.`, `  Edit it yourself, or delete it for orca to write one (orca ${RULES}).`];
+  return { usersFile: { file: `${name}.code-workspace`, missing, notThere } };
 }
 
 /** Git repos up to DEPTH levels below `top`, skipping hidden folders and SKIPPED. */

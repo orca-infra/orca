@@ -1,13 +1,13 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { OrcaError } from "../errors";
-import { tilde, type Context } from "../context";
+import { type Context, type Message, tell, tilde } from "../context";
 import { attach, docker, probe } from "../docker";
 import { readConfig } from "../config";
 import { built, ensureImage, inspectImage, latestImage, type Image } from "../images";
 import { containerArgs, mounts } from "../container-spec";
 import { applyCreation, checkWithout } from "../creation";
-import { workspaceFile } from "../workspace-file";
+import { DEPTH, SKIPPED, workspaceFile, type WorkspaceNews } from "../workspace-file";
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
@@ -56,6 +56,8 @@ type Start = {
   newHome: boolean;
   /** The project's own network, or null when going on without it */
   network: string | null;
+  /** What it did, when kept running (orca up): its outcome */
+  outcome: Message | null;
 };
 
 const reusing = (s: Start) => Boolean(s.existing && !s.opts.fresh);
@@ -89,7 +91,7 @@ const STEPS: Step<Start>[] = [
   {
     name: "the workspace file",
     optional: { failed: () => "The workspace file couldn't be written", skipping: () => "Editors open the folder as one root until it is; the next orca start tries again." },
-    run: (s) => workspaceFile(s.ctx, s.name, s.folder, s.without).forEach((l) => s.ctx.say("detail", l)),
+    run: (s) => sayWorkspaceNews(s.ctx, workspaceFile(s.ctx, s.name, s.folder, s.without)),
   },
   {
     name: "no older container still to migrate",
@@ -144,7 +146,7 @@ const STEPS: Step<Start>[] = [
         const open = hasTerminals(s.existing!) ? await listTerminals(s.ctx, s.container) : [];
         throw new OrcaError(`${s.container} is running${open.length ? `, with ${count(open.length)} open` : ""}.`, `Stop it first (this ends every terminal in it): orca stop ${s.name}`);
       }
-      s.ctx.say("progress", `Removing ${s.container} to recreate it (--fresh)`);
+      s.ctx.say(`Removing ${s.container} to recreate it (--fresh)`);
       await docker(s.ctx, ["rm", s.container]);
     },
   },
@@ -153,8 +155,9 @@ const STEPS: Step<Start>[] = [
     needed: true,
     when: reusing,
     run: (s) => {
-      const notice = checkSupported(s.existing!, `orca stop ${s.name}, then orca start --fresh ${tilde(s.ctx, s.folder)}`);
-      if (notice) s.ctx.warn("detail", notice);
+      const recreate = `orca stop ${s.name}, then orca start --fresh ${tilde(s.ctx, s.folder)}`;
+      for (const d of checkSupported(s.existing!, recreate))
+        s.ctx.warn({ text: `${s.container} was made by an older orca (${d.id}), supported until ${d.until}. Recreate it before then (keeps the folder and the home).`, fix: recreate });
     },
   },
   {
@@ -175,7 +178,7 @@ const STEPS: Step<Start>[] = [
     run: async (s) => {
       const resources = effective(s.ctx, s.name);
       const old = await applySettings(s.ctx, s.existing!, resources);
-      if (old) s.ctx.say("detail", `Box settings: ${describeResources(resources)} (was ${describeResources(old)})`);
+      if (old) s.ctx.say(`Box settings: ${describeResources(resources)} (was ${describeResources(old)})`);
     },
   },
   {
@@ -188,13 +191,17 @@ const STEPS: Step<Start>[] = [
 /** Opens the container the project has: a terminal in it, or kept up (orca up). */
 async function openExisting(s: Start): Promise<number> {
   const c = s.ctx;
-  if (!hasTerminals(s.existing!)) return plainShell(c, s.name, s.container, s.existing!.running, s.opts);
+  if (!hasTerminals(s.existing!)) {
+    if (s.opts.up) throw new OrcaError(`${s.container} is from before terminals, so it can't be kept running without one.`, `Recreate it (keeps the folder and the home): orca stop ${s.name}, then orca start --fresh ${tilde(c, s.folder)}`);
+    return plainShell(c, s.name, s.container, s.existing!.running, s.opts);
+  }
   if (!s.existing!.running) {
-    c.say("progress", `Starting ${s.name}`);
+    c.say(`Starting ${s.name}`);
     await docker(c, ["start", s.container]);
   }
   const box = { name: s.name, container: s.container, folder: s.folder };
-  return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
+  if (s.opts.up) return (s.outcome = await up(c, box)), 0;
+  return openTerminal(c, box, s.opts);
 }
 
 /** Makes the project's container, then opens it (or only makes it, with makeOnly). */
@@ -202,18 +209,18 @@ async function makeContainer(s: Start): Promise<number> {
   const c = s.ctx;
   const latest = s.chosen?.image ?? (await latestImage(c));
   if (!latest) throw new OrcaError("The orca image isn't on this Mac yet.", "Run: orca update");
-  c.say("progress", `Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
-  if (s.newHome) for (const l of await applyCreation(c, s.home, s.without)) c.say("detail", l);
+  c.say(`Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
+  if (s.newHome) await applyCreation(c, s.home, s.without, (l) => c.say(l));
   const spec = containerArgs({ name: s.name, folder: s.folder, home: s.home, network: s.network, resources: effective(c, s.name) });
   const create = ["--name", s.container, "--label", label("project", s.name), ...spec, s.chosen?.ref ?? CURRENT_IMAGE];
   if (s.opts.makeOnly) {
     await docker(c, ["create", ...create]);
-    c.say("outcome", `Made ${s.container} from the image built ${built(latest)}; orca start opens it.`);
+    c.say(`Made ${s.container} from the image built ${built(latest)}; orca start opens it.`);
     return 0;
   }
   if (!imageHasTerminals(latest)) {
     // An image from before terminals: its main process is the first window's shell
-    c.warn("detail", "This image has no terminals yet; for them: orca update, then orca start --fresh");
+    c.warn({ text: "This image has no terminals yet.", fix: "For them: orca update, then orca start --fresh" });
     if (!s.opts.command) return attach(c, ["run", "-it", ...create, "bash"]);
     await docker(c, ["run", "-d", "-it", ...create, "bash"]);
     return attach(c, shellArgs(s.container, s.opts.command));
@@ -222,11 +229,25 @@ async function makeContainer(s: Start): Promise<number> {
   // if kept up (the image's orca-keepalive)
   await docker(c, ["run", "-d", ...create]);
   const box = { name: s.name, container: s.container, folder: s.folder };
-  return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
+  if (s.opts.up) return (s.outcome = await up(c, box)), 0;
+  return openTerminal(c, box, s.opts);
 }
 
-/** Starts (or enters) the container for the project folder at `path`; with `up`, keeps it running instead. */
+/** Starts (or enters) the container for the project folder at `path`, and opens a terminal in it; the terminal's exit code. */
 export async function start(c: Context, path: string, opts: StartOptions): Promise<number> {
+  const { code, outcome } = await run(c, path, opts);
+  if (outcome) tell(c, outcome);
+  return code;
+}
+
+/** Starts the project's container (making it if need be) to keep running until it's stopped, terminals or not (orca up); its outcome. */
+export async function keepRunning(c: Context, path: string, opts: Omit<StartOptions, "up" | "command" | "new" | "terminal" | "makeOnly"> = {}): Promise<Message> {
+  const { outcome } = await run(c, path, { ...opts, up: true });
+  if (!outcome) throw new OrcaError(`${path} wasn't kept running.`);
+  return outcome;
+}
+
+async function run(c: Context, path: string, opts: StartOptions): Promise<{ code: number; outcome: Message | null }> {
   const folder = resolve(path);
   if (!existsSync(folder) || !statSync(folder).isDirectory())
     throw new OrcaError(`${tilde(c, folder)} doesn't exist.`, "Pass a project folder, or create one with: orca new <name>");
@@ -251,19 +272,19 @@ export async function start(c: Context, path: string, opts: StartOptions): Promi
     chosen: null,
     newHome: false,
     network: null,
+    outcome: null,
   };
-  return (await runSteps(c, STEPS, s)) ?? 0;
+  return { code: (await runSteps(c, STEPS, s)) ?? 0, outcome: s.outcome };
 }
 
 type Started = { name: string; container: string; folder: string };
 
 /** Marks a started container to keep running, terminals or not, until it's stopped. */
-async function up(ctx: Context, { name, container, folder }: Started): Promise<number> {
+async function up(ctx: Context, { name, container, folder }: Started): Promise<Message> {
   await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
   if (!(await keepUp(ctx, container)))
     throw new OrcaError(`${container} couldn't be marked to keep running.`, `Recreate it (keeps the folder and the home): orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
-  ctx.say("outcome", `${name} is up: it keeps running, with or without terminals, until orca stop ${name}.`);
-  return 0;
+  return { text: `${name} is up: it keeps running, with or without terminals, until orca stop ${name}.` };
 }
 
 /** Attaches this window to a terminal: the one asked for, a new one, or one the user picks. */
@@ -280,14 +301,14 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
   if (opts.command && pick && open.some((t) => t.name === pick))
     throw new OrcaError(`Terminal ${pick} is already open, so it can't run a new command.`, "Leave out --terminal to run it in a new one.");
   const terminal = pick ?? nextName(open);
-  ctx.say("progress", open.some((t) => t.name === terminal) ? `Attaching to ${name} terminal ${terminal}` : `Opening ${name} terminal ${terminal}`);
-  ctx.say("detail", "  Closing this window leaves it running; exit its shell to end it.");
+  ctx.say(open.some((t) => t.name === terminal) ? `Attaching to ${name} terminal ${terminal}` : `Opening ${name} terminal ${terminal}`);
+  ctx.say("  Closing this window leaves it running; exit its shell to end it.");
   const code = await attach(ctx, terminalArgs(container, terminal, opts.command));
   // Stopped here, where the last terminal ended, and said so, rather than unseen (a terminal
   // that ends with no window on it is the keepalive's to notice)
   const now = await activity(ctx, container);
   if (!now.up && now.terminals.length === 0) {
-    ctx.say("outcome", `That was ${name}'s last terminal, so it's stopping. To keep it running without terminals: orca up ${tilde(ctx, folder)}`);
+    ctx.say(`That was ${name}'s last terminal, so it's stopping. To keep it running without terminals: orca up ${tilde(ctx, folder)}`);
     await probe(ctx, ["stop", container]);
   }
   return code;
@@ -295,16 +316,16 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
 
 /** A container from an image before terminals: shells as before, its first one being the container's own. */
 async function plainShell(ctx: Context, name: string, container: string, running: boolean, opts: StartOptions): Promise<number> {
-  ctx.warn("detail", `${name}'s container is from before terminals, so its shells end with their window. For terminals: orca start --fresh`);
+  ctx.warn({ text: `${name}'s container is from before terminals, so its shells end with their window.`, fix: "For terminals: orca start --fresh" });
   if (opts.command) {
     if (!running) await docker(ctx, ["start", container]);
     return attach(ctx, shellArgs(container, opts.command));
   }
   if (running) {
-    ctx.say("progress", `${name} is already running: opening another shell in it`);
+    ctx.say(`${name} is already running: opening another shell in it`);
     return attach(ctx, shellArgs(container));
   }
-  ctx.say("progress", `Resuming ${name}`);
+  ctx.say(`Resuming ${name}`);
   return attach(ctx, ["start", "-ai", container]);
 }
 
@@ -313,6 +334,23 @@ const count = (n: number) => `${n} terminal${n === 1 ? "" : "s"}`;
 /** What recreating a project's container (on another image) keeps, and what it resets */
 export const RECREATING = { kept: `the project folder, ~ (${HOME_HOLDS})`, reset: "everything else in the container, such as system packages" };
 
+/** What the workspace file search does, in words */
+const SEARCH = `looked for git repos up to ${DEPTH} levels down, skipping hidden folders and ${SKIPPED.join(", ")}`;
+
+function sayWorkspaceNews(ctx: Context, news: WorkspaceNews) {
+  if (!news) return;
+  if ("wrote" in news) {
+    const { file, repos, created } = news.wrote;
+    const n = `${repos.length} repo${repos.length === 1 ? "" : "s"}`;
+    ctx.say(`Workspace file: ${file}, ${created ? `with ${n}` : `updated: ${n}`}: ${repos.join(", ")}`);
+    ctx.say(`  It ${SEARCH}.${created ? " Open it in VS Code or Cursor." : ""}`);
+    return;
+  }
+  const { file, missing, notThere } = news.usersFile;
+  const parts = [missing.length && `doesn't list ${missing.join(", ")}`, notThere.length && `lists ${notThere.join(", ")}, which ${notThere.length === 1 ? "isn't" : "aren't"} in the folder`].filter(Boolean);
+  ctx.warn({ text: `Workspace file: ${file} is yours (no orca mark), so it's left as it is; it ${parts.join(", and ")}.`, fix: `Edit it yourself, or delete it for orca to write one (orca ${SEARCH}).` });
+}
+
 async function noticeOutdated(ctx: Context, used: string, folder: string, name: string) {
   const latest = await latestImage(ctx);
   if (!latest || latest.id === used) return;
@@ -320,13 +358,14 @@ async function noticeOutdated(ctx: Context, used: string, folder: string, name: 
   const usedBuilt = when((await inspectImage(ctx, used))?.created);
   const newestBuilt = when(latest.created);
   // Dates only help when they tell the two images apart
-  ctx.say("detail",
-    usedBuilt && newestBuilt && usedBuilt !== newestBuilt
-      ? `Not on the current image: this container's image was built ${usedBuilt}, the current one ${newestBuilt}.`
-      : "Not on the current image: this container was made from another orca image.",
-  );
-  ctx.say("detail", `  To switch:  orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
-  ctx.say("detail", `  Kept:  ${RECREATING.kept}`);
-  ctx.say("detail", `  Reset: ${RECREATING.reset}`);
-  ctx.say("detail");
+  ctx.warn({
+    text:
+      usedBuilt && newestBuilt && usedBuilt !== newestBuilt
+        ? `Not on the current image: this container's image was built ${usedBuilt}, the current one ${newestBuilt}.`
+        : "Not on the current image: this container was made from another orca image.",
+    fix: `To switch: orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`,
+  });
+  ctx.say(`  Kept:  ${RECREATING.kept}`);
+  ctx.say(`  Reset: ${RECREATING.reset}`);
+  ctx.say();
 }

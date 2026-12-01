@@ -27,18 +27,21 @@ export type Places = {
 };
 
 /**
- * What a line a command says is: what it did (its outcome), what it's doing on the way
- * (progress), or context (detail). The command line shows every line; the dashboard shows
- * outcomes and warnings, so what it shows is decided by role, never by a line's wording.
+ * Something orca tells the user: plain text (never markup), and the command that fixes it, if any.
+ * The same shape as an error (OrcaError). Each place lays it out its own way.
  */
-export type Role = "outcome" | "progress" | "detail";
+export type Message = { text: string; fix?: string };
 
-/** The person at the terminal: what orca tells them (plain text, never markup), and asking them */
+/**
+ * The person at the terminal: what orca tells them, and asking them. A command's outcome isn't
+ * said: the command returns it, and whoever ran it shows it (the entry point prints it; the
+ * dashboard's server sends it), so every command that changes something has one.
+ */
 export type Console = {
-  /** Says a line (none: a blank one) */
-  say: (role: Role, line?: string) => void;
-  /** Says a line the user should know about even though it worked: a warning, of any role */
-  warn: (role: Role, line?: string) => void;
+  /** Context for whoever is at this terminal, as the command goes (none: a blank line); the dashboard doesn't show it */
+  say: (line?: string) => void;
+  /** Something the user should know even though it worked; the command line and the dashboard both show it */
+  warn: (m: Message) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */
@@ -71,8 +74,8 @@ export function realContext(): Context {
     docker: realDocker,
     orcaDir,
     home,
-    say: (_role, line = "") => console.log(line),
-    warn: (_role, line = "") => console.log(line),
+    say: (line = "") => console.log(line),
+    warn: (m) => tell({ say: (l = "") => console.log(l) }, m),
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,
@@ -111,4 +114,10 @@ export function realContext(): Context {
 /** Shows a host path the way the user would type it. */
 export function tilde(ctx: Places, path: string): string {
   return path === ctx.home || path.startsWith(ctx.home + "/") ? "~" + path.slice(ctx.home.length) : path;
+}
+
+/** A message as the command line shows it: its text, then its fix, indented */
+export function tell(ctx: Pick<Console, "say">, m: Message) {
+  ctx.say(m.text);
+  if (m.fix) ctx.say(`  ${m.fix}`);
 }

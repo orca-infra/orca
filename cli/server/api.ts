@@ -1,18 +1,18 @@
 import { del } from "../commands/delete";
-import { start } from "../commands/start";
+import { keepRunning } from "../commands/start";
 import { stop } from "../commands/stop";
 import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError } from "../errors";
-import { tilde, type Context, type Role } from "../context";
+import { tilde, type Context, type Message } from "../context";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
-import type { ActionResult, ApiError, ProjectView, SessionView, TerminalView } from "../shared/views";
+import type { ActionResult, ApiError, MessageView, ProjectView, SessionView, TerminalView } from "../shared/views";
 import { openInTerminal } from "../terminal";
 import { hasTerminals, migrateCommand } from "../compat";
 import { activities, activity, listTerminals, type Activity, type Terminal } from "../terminals";
@@ -80,7 +80,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     },
     up: async ({ params }) => {
       const p = await project(params);
-      return capture((c) => start(c, startable(p), { up: true }));
+      return capture((c) => keepRunning(c, startable(p)));
     },
     stop: async ({ params }) => {
       const p = await project(params);
@@ -178,16 +178,15 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     return p.folder;
   }
 
-  /** Runs a command; what the page shows of what it said: its outcomes, and any warnings */
-  async function capture(fn: (c: Context) => Promise<unknown>): Promise<ActionResult> {
-    const messages: string[] = [];
-    const keep = (warning: boolean) => (role: Role, line = "") => void ((role === "outcome" || warning) && line.trim() && messages.push(line.trim()));
-    await fn({ ...ctx, say: keep(false), warn: keep(true), ask: null, choose: null });
-    return { messages };
+  /** Runs a command: its outcome, and the warnings it gave on the way (what it says for a terminal stays there) */
+  async function capture(fn: (c: Context) => Promise<Message>): Promise<ActionResult> {
+    const warnings: MessageView[] = [];
+    const { text, fix } = await fn({ ...ctx, say: () => {}, warn: ({ text, fix }) => void warnings.push({ text, fix }), ask: null, choose: null });
+    return { outcome: { text, fix }, warnings };
   }
 }
 
-const done = (message: string): ActionResult => ({ messages: [message] });
+const done = (text: string): ActionResult => ({ outcome: { text }, warnings: [] });
 
 /** The core's session and terminal, as the contract (shared/views.ts) sends them */
 const sessionView = ({ project, id, title, updated }: Session): SessionView => ({ project, id, title, updated });

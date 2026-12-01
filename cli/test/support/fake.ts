@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context, Role } from "../../context";
+import { tell, type Context, type Message } from "../../context";
 import type { Docker, Result } from "../../docker";
 
 export type FakeContainer = {
@@ -245,15 +245,15 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
   const { docker, calls, attached } = fakeDocker(full);
   const lines: string[] = [];
-  /** Each line said, with its role and whether it's a warning */
-  const said: { role: Role; line: string; warning: boolean }[] = [];
+  /** Each warning given, as a message */
+  const warnings: Message[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
     docker,
     orcaDir: join(home, ".orca"),
     home,
-    say: (role, line = "") => (lines.push(line), said.push({ role, line, warning: false })),
-    warn: (role, line = "") => (lines.push(line), said.push({ role, line, warning: true })),
+    say: (line = "") => void lines.push(line),
+    warn: (m) => (warnings.push(m), tell({ say: (l = "") => void lines.push(l) }, m)),
     // A question with no answer scripted fails the test, rather than counting as a yes
     ask: answers.length
       ? async (question) => {
@@ -285,5 +285,12 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
       return new Response("", { status: 404 });
     },
   };
-  return { ctx, home, state: full, calls, attached, lines, said, launched, output: () => lines.join("\n") };
+  return { ctx, home, state: full, calls, attached, lines, warnings, launched, output: () => lines.join("\n") };
+}
+
+/** As the entry point does: shows a command's outcome after what it said, and returns it */
+export async function told<T extends Message>(t: { lines: string[] }, run: Promise<T>): Promise<T> {
+  const m = await run;
+  tell({ say: (l = "") => void t.lines.push(l) }, m);
+  return m;
 }

@@ -5,13 +5,10 @@ import { del } from "../../commands/delete";
 import { list } from "../../commands/list";
 import { create } from "../../commands/new";
 import { stop } from "../../commands/stop";
-import { forward } from "../../commands/forward";
-import { settings } from "../../commands/settings";
-import { start } from "../../commands/start";
 import { update } from "../../commands/update";
 import { REMOTE_IMAGE } from "../../names";
 import { RELEASES } from "../../release";
-import { fakeContext } from "../support/fake";
+import { fakeContext, told } from "../support/fake";
 
 function record(orcaDir: string, name: string, folder: string) {
   const dir = join(orcaDir, "projects", name);
@@ -56,7 +53,7 @@ function withContainer(answers: string[] = ["app"]) {
 
 test("delete removes the container, keeps the home, after typing the name", async () => {
   const t = withContainer();
-  await del(t.ctx, "app", {});
+  await told(t, del(t.ctx, "app", {}));
   expect(t.state.containers).toHaveLength(0);
   expect(existsSync(join(t.dir, "home"))).toBe(true);
   const out = t.output();
@@ -67,7 +64,7 @@ test("delete removes the container, keeps the home, after typing the name", asyn
 
 test("delete --home also removes the home and the record", async () => {
   const t = withContainer();
-  await del(t.ctx, "app", { home: true });
+  await told(t, del(t.ctx, "app", { home: true }));
   expect(existsSync(t.dir)).toBe(false);
 });
 
@@ -77,7 +74,7 @@ test("delete --home shows what's in the home, largest first, and the record's fi
   writeFileSync(join(t.dir, "home/.claude/memory.md"), "x".repeat(2500));
   writeFileSync(join(t.dir, "home/.gitconfig"), "[user]");
   writeFileSync(join(t.dir, "forwards"), "3000\n");
-  await del(t.ctx, "app", { home: true });
+  await told(t, del(t.ctx, "app", { home: true }));
   expect(t.output()).toMatch(/\.claude\/\s+2\.5 KB\n\s+\.gitconfig\s+6 B/);
   expect(t.output()).toMatch(/record in .*: (project-path, forwards|forwards, project-path)/);
 });
@@ -87,7 +84,7 @@ test("delete never removes the code of a project made by orca new", async () => 
   const dir = record(t.ctx.orcaDir, "web", join(t.ctx.orcaDir, "projects/web/workspace"));
   mkdirSync(join(dir, "workspace"));
   writeFileSync(join(dir, "workspace/index.ts"), "code");
-  await del(t.ctx, "web", { home: true });
+  await told(t, del(t.ctx, "web", { home: true }));
   expect(existsSync(join(dir, "workspace/index.ts"))).toBe(true);
   expect(existsSync(join(dir, "home"))).toBe(false);
   expect(t.output()).toContain("workspace");
@@ -95,17 +92,17 @@ test("delete never removes the code of a project made by orca new", async () => 
 
 test("delete does nothing when the typed name doesn't match", async () => {
   const t = withContainer(["nope"]);
-  await del(t.ctx, "app", {});
+  await told(t, del(t.ctx, "app", {}));
   expect(t.state.containers).toHaveLength(1);
   expect(t.output()).toContain("Nothing deleted");
 });
 
 test("delete without a terminal needs --yes", async () => {
   const t = withContainer([]);
-  const err = await del(t.ctx, "app", {}).catch((e) => e);
+  const err = await told(t, del(t.ctx, "app", {}).catch((e) => e));
   expect(err.fix).toContain("--yes");
   expect(t.state.containers).toHaveLength(1);
-  await del(t.ctx, "app", { yes: true });
+  await told(t, del(t.ctx, "app", { yes: true }));
   expect(t.state.containers).toHaveLength(0);
 });
 
@@ -117,14 +114,14 @@ test("delete refuses while the container is running", async () => {
 
 test("delete of an unknown project lists the real ones", async () => {
   const t = withContainer();
-  const err = await del(t.ctx, "nope", {}).catch((e) => e);
+  const err = await told(t, del(t.ctx, "nope", {}).catch((e) => e));
   expect(err.message).toContain("nope");
   expect(err.fix).toContain("app");
 });
 
 test("delete leaves pre-migration containers to the migration", async () => {
   const t = fakeContext({ containers: [{ name: "ralph-old", workspace: "/Users/me/dev/old" }] }, ["old"]);
-  const err = await del(t.ctx, "old", {}).catch((e) => e);
+  const err = await told(t, del(t.ctx, "old", {}).catch((e) => e));
   expect(err.fix).toContain("orca-migrate.sh");
   expect(t.state.containers).toHaveLength(1);
 });
@@ -253,7 +250,7 @@ function running(answers: string[] = []) {
 
 test("stop lists the terminals it ends and asks first", async () => {
   const t = running(["n"]);
-  await stop(t.ctx, "app", {});
+  await told(t, stop(t.ctx, "app", {}));
   expect(t.output()).toContain("ends its 2 terminals");
   expect(t.output()).toContain("1  claude");
   expect(t.state.containers[0].running).toBe(true);
@@ -261,10 +258,10 @@ test("stop lists the terminals it ends and asks first", async () => {
 
 test("stop stops after a yes, or with --yes", async () => {
   const t = running(["y"]);
-  await stop(t.ctx, "app", {});
+  await told(t, stop(t.ctx, "app", {}));
   expect(t.calls).toContainEqual(["stop", "orca-app"]);
   const u = running();
-  await stop(u.ctx, "app", { yes: true });
+  await told(u, stop(u.ctx, "app", { yes: true }));
   expect(u.state.containers[0].running).toBe(false);
 });
 
@@ -304,29 +301,7 @@ test("update links to what's changed in the build it installs", async () => {
 test("stop doesn't list runc's refusal as a terminal when the container lost its folders", async () => {
   const t = running();
   t.state.containers[0].refusesExec = true;
-  await stop(t.ctx, "app", {});
+  await told(t, stop(t.ctx, "app", {}));
   expect(t.output()).not.toContain("OCI runtime");
   expect(t.state.containers[0].running).toBe(false);
-});
-
-// ── what commands say ───────────────────────────────────────────────────────────────────
-
-test("every command the dashboard runs in the server says an outcome: what the page shows is chosen by role", async () => {
-  const t = fakeContext();
-  const dir = record(t.ctx.orcaDir, "app", join(t.home, "dev/app"));
-  mkdirSync(join(t.home, "dev/app"), { recursive: true });
-  t.state.containers.push({ name: "orca-app", running: true, labels: { "orca.terminals": "1", "orca.up": "1" }, workspace: join(t.home, "dev/app"), home: join(dir, "home") });
-  const runs: [string, () => Promise<unknown>][] = [
-    ["up", () => start(t.ctx, join(t.home, "dev/app"), { up: true })],
-    ["settings", () => settings(t.ctx, "app", { memory: "12g" })],
-    ["forward", () => forward(t.ctx, { project: "app", add: 3000 })],
-    ["unforward", () => forward(t.ctx, { project: "app", remove: 3000 })],
-    ["stop", () => stop(t.ctx, "app", { yes: true })],
-    ["delete", () => del(t.ctx, "app", { yes: true })],
-  ];
-  for (const [name, run] of runs) {
-    const before = t.said.length;
-    await run();
-    expect({ name, outcome: t.said.slice(before).some((l) => l.role === "outcome" && l.line.trim()) }).toEqual({ name, outcome: true });
-  }
 });

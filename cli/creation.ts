@@ -44,9 +44,7 @@ export function checkWithout(ids: string[], where: string) {
 }
 
 /** Applies the creation features to a new home, printing what each did. */
-/** Applies the creation features to a new home; returns what each did, to tell the user. */
-export async function applyCreation(ctx: Mac, home: string, without: string[]): Promise<string[]> {
-  const said: string[] = [];
-  for (const f of CREATION) said.push(without.includes(f.id) ? `${f.label}: left out (without ${f.id})` : await f.apply(ctx, home));
-  return said;
+/** Applies the creation features to a new home, handing what each did to `done` as it's applied (the caller tells the user). */
+export async function applyCreation(ctx: Mac, home: string, without: string[], done: (what: string) => void) {
+  for (const f of CREATION) done(without.includes(f.id) ? `${f.label}: left out (without ${f.id})` : await f.apply(ctx, home));
 }

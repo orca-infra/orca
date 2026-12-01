@@ -61,7 +61,7 @@ test("projects count their open terminals; the detail lists them", async () => {
 test("stopping from the page reports only the outcome: its dialog listed the terminals", async () => {
   const t = setup();
   t.state.containers.push({ name: "orca-app", running: true, image: "sha256:new", labels: { "orca.terminals": "1" }, home: join(t.record, "home"), terminals: ["1|0|1000|bash|host|host"] });
-  expect((await t.call("POST", "/api/projects/app/stop", {})).body).toEqual({ messages: ["Stopped app."] });
+  expect((await t.call("POST", "/api/projects/app/stop", {})).body).toEqual({ outcome: { text: "Stopped app." }, warnings: [] });
   expect(t.state.containers[0].running).toBe(false);
 });
 
@@ -69,7 +69,7 @@ test("projects say whether they're kept up; starting one kept up from the page r
   const t = setup();
   t.state.containers.push({ name: "orca-app", image: "sha256:new", labels: { "orca.terminals": "1", "orca.up": "1" }, workspace: t.folder, home: join(t.record, "home") });
   expect((await t.call("GET", "/api/projects")).body[0]).toMatchObject({ keptUp: false });
-  expect((await t.call("POST", "/api/projects/app/up", {})).body).toEqual({ messages: ["app is up: it keeps running, with or without terminals, until orca stop app."] });
+  expect((await t.call("POST", "/api/projects/app/up", {})).body).toEqual({ outcome: { text: "app is up: it keeps running, with or without terminals, until orca stop app." }, warnings: [] });
   expect((await t.call("GET", "/api/projects/app")).body).toMatchObject({ state: "running", keptUp: true });
 });
 
@@ -84,7 +84,7 @@ test("box settings: what it has, where each comes from, what it uses; setting th
     used: "2.1GiB",
     total: { memory: 16 * 1024 ** 3, cpus: 10 },
   });
-  expect((await t.call("POST", "/api/projects/app/settings", { memory: "12g" })).body).toEqual({ messages: ["app now has 12 GB of memory, 4 CPUs (was 8 GB of memory, 4 CPUs)."] });
+  expect((await t.call("POST", "/api/projects/app/settings", { memory: "12g" })).body).toEqual({ outcome: { text: "app now has 12 GB of memory, 4 CPUs (was 8 GB of memory, 4 CPUs)." }, warnings: [] });
   expect((await t.call("GET", "/api/projects/app/settings")).body).toMatchObject({ memory: 12 * 1024 ** 3, own: { memory: "12g" } });
   expect((await t.call("POST", "/api/projects/app/settings", { cpus: "lots" })).status).toBe(400);
 });
@@ -197,7 +197,7 @@ test("delete needs the project's name typed, and passes --home through", async (
   expect(t.state.containers).toHaveLength(1);
   const { status, body } = await t.call("POST", "/api/projects/app/delete", { confirm: "app", home: true });
   expect(status).toBe(200);
-  expect(body.messages.join("\n")).toContain("Deleted");
+  expect(body.outcome.text).toContain("Deleted");
   expect(existsSync(t.record)).toBe(false);
 });
 
@@ -227,6 +227,6 @@ test("every route that changes something answers with what it did, so the page a
   for (const [name, { params, body }] of Object.entries(examples)) {
     const { status, body: result } = await t.call(ROUTES[name as RouteName].method, pathOf(name as RouteName, params), body);
     expect({ name, status }).toEqual({ name, status: 200 });
-    expect({ name, said: result.messages.some((m: string) => m.trim()) }).toEqual({ name, said: true });
+    expect({ name, said: Boolean(result.outcome?.text.trim()) }).toEqual({ name, said: true });
   }
 });

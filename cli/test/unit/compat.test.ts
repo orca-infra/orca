@@ -32,12 +32,18 @@ test("older containers are known by what they lack; newer ones by their label", 
 });
 
 test("every older generation is supported, silently, until one is deprecated", () => {
-  expect(checkSupported(box({}), "orca start --fresh")).toBeNull();
+  expect(checkSupported(box({}), "orca start --fresh")).toEqual([]);
 });
 
-test("a deprecated generation says to recreate before its date", () => {
+test("a deprecated generation is returned with its date, for the caller to say", () => {
   set("before-terminals", { deprecated: "2027-01-31" });
-  expect(checkSupported(box({}), "orca stop app, then orca start --fresh ~/dev/app")).toContain("orca-app was made by an older orca (before-terminals), supported until 2027-01-31. Recreate it before then (keeps the folder and the home): orca stop app, then orca start --fresh ~/dev/app");
+  expect(checkSupported(box({}), "orca start --fresh")).toEqual([{ id: "before-terminals", until: "2027-01-31" }]);
+});
+
+test("a removed generation is refused even when an older one is only deprecated", () => {
+  set("before-homes", { deprecated: "2027-01-31" });
+  set("before-terminals", "removed");
+  expect(() => checkSupported(box({}, null), "orca start --fresh")).toThrow("no longer supports");
 });
 
 test("a removed generation is refused, saying how to recreate", () => {

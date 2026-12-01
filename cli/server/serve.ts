@@ -44,8 +44,8 @@ export async function serve(ctx: Context, opts: { open: boolean }): Promise<neve
   }
 
   const url = `http://127.0.0.1:${port}/?token=${token}`;
-  ctx.say("outcome", `Orca dashboard: ${url}`);
-  ctx.say("detail", "Keep this running while you use it; Ctrl-C stops it. The link works until then.");
-  if (opts.open) await ctx.launch([process.platform === "darwin" ? "open" : "xdg-open", url]).catch(() => ctx.warn("detail", "(Couldn't open a browser; open the link yourself.)"));
+  ctx.say(`Orca dashboard: ${url}`);
+  ctx.say("Keep this running while you use it; Ctrl-C stops it. The link works until then.");
+  if (opts.open) await ctx.launch([process.platform === "darwin" ? "open" : "xdg-open", url]).catch(() => ctx.warn({ text: "Couldn't open a browser; open the link yourself." }));
   return new Promise<never>(() => {});
 }

@@ -56,8 +56,6 @@ type Start = {
   newHome: boolean;
   /** The project's own network, or null when going on without it */
   network: string | null;
-  /** What it did, when kept running (orca up): its outcome */
-  outcome: Message | null;
 };
 
 const reusing = (s: Start) => Boolean(s.existing && !s.opts.fresh);
@@ -189,7 +187,7 @@ const STEPS: Step<Start>[] = [
 ];
 
 /** Opens the container the project has: a terminal in it, or kept up (orca up). */
-async function openExisting(s: Start): Promise<number> {
+async function openExisting(s: Start): Promise<number | Message> {
   const c = s.ctx;
   if (!hasTerminals(s.existing!)) {
     if (s.opts.up) throw new OrcaError(`${s.container} is from before terminals, so it can't be kept running without one.`, `Recreate it (keeps the folder and the home): orca stop ${s.name}, then orca start --fresh ${tilde(c, s.folder)}`);
@@ -200,12 +198,11 @@ async function openExisting(s: Start): Promise<number> {
     await docker(c, ["start", s.container]);
   }
   const box = { name: s.name, container: s.container, folder: s.folder };
-  if (s.opts.up) return (s.outcome = await up(c, box)), 0;
-  return openTerminal(c, box, s.opts);
+  return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
 }
 
 /** Makes the project's container, then opens it (or only makes it, with makeOnly). */
-async function makeContainer(s: Start): Promise<number> {
+async function makeContainer(s: Start): Promise<number | Message> {
   const c = s.ctx;
   const latest = s.chosen?.image ?? (await latestImage(c));
   if (!latest) throw new OrcaError("The orca image isn't on this Mac yet.", "Run: orca update");
@@ -219,6 +216,7 @@ async function makeContainer(s: Start): Promise<number> {
     return 0;
   }
   if (!imageHasTerminals(latest)) {
+    if (s.opts.up) throw new OrcaError(`The image is from before terminals, so ${s.container} can't be kept running without one.`, "Get the current image: orca update");
     // An image from before terminals: its main process is the first window's shell
     c.warn({ text: "This image has no terminals yet.", fix: "For them: orca update, then orca start --fresh" });
     if (!s.opts.command) return attach(c, ["run", "-it", ...create, "bash"]);
@@ -229,25 +227,26 @@ async function makeContainer(s: Start): Promise<number> {
   // if kept up (the image's orca-keepalive)
   await docker(c, ["run", "-d", ...create]);
   const box = { name: s.name, container: s.container, folder: s.folder };
-  if (s.opts.up) return (s.outcome = await up(c, box)), 0;
-  return openTerminal(c, box, s.opts);
+  return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
 }
 
 /** Starts (or enters) the container for the project folder at `path`, and opens a terminal in it; the terminal's exit code. */
 export async function start(c: Context, path: string, opts: StartOptions): Promise<number> {
-  const { code, outcome } = await run(c, path, opts);
-  if (outcome) tell(c, outcome);
-  return code;
+  const ended = await run(c, path, opts);
+  if (typeof ended === "number") return ended;
+  tell(c, ended);
+  return 0;
 }
 
 /** Starts the project's container (making it if need be) to keep running until it's stopped, terminals or not (orca up); its outcome. */
 export async function keepRunning(c: Context, path: string, opts: Omit<StartOptions, "up" | "command" | "new" | "terminal" | "makeOnly"> = {}): Promise<Message> {
-  const { outcome } = await run(c, path, { ...opts, up: true });
-  if (!outcome) throw new OrcaError(`${path} wasn't kept running.`);
-  return outcome;
+  const ended = await run(c, path, { ...opts, up: true });
+  if (typeof ended === "number") throw new OrcaError(`${path} wasn't kept running.`);
+  return ended;
 }
 
-async function run(c: Context, path: string, opts: StartOptions): Promise<{ code: number; outcome: Message | null }> {
+/** Runs orca start's steps: the terminal's exit code, or (orca up) the outcome */
+async function run(c: Context, path: string, opts: StartOptions): Promise<number | Message> {
   const folder = resolve(path);
   if (!existsSync(folder) || !statSync(folder).isDirectory())
     throw new OrcaError(`${tilde(c, folder)} doesn't exist.`, "Pass a project folder, or create one with: orca new <name>");
@@ -272,9 +271,8 @@ async function run(c: Context, path: string, opts: StartOptions): Promise<{ code
     chosen: null,
     newHome: false,
     network: null,
-    outcome: null,
   };
-  return { code: (await runSteps(c, STEPS, s)) ?? 0, outcome: s.outcome };
+  return (await runSteps(c, STEPS, s)) ?? 0;
 }
 
 type Started = { name: string; container: string; folder: string };
@@ -363,9 +361,6 @@ async function noticeOutdated(ctx: Context, used: string, folder: string, name: 
       usedBuilt && newestBuilt && usedBuilt !== newestBuilt
         ? `Not on the current image: this container's image was built ${usedBuilt}, the current one ${newestBuilt}.`
         : "Not on the current image: this container was made from another orca image.",
-    fix: `To switch: orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`,
+    fix: `To switch: orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)} (keeps ${RECREATING.kept}; resets ${RECREATING.reset})`,
   });
-  ctx.say(`  Kept:  ${RECREATING.kept}`);
-  ctx.say(`  Reset: ${RECREATING.reset}`);
-  ctx.say();
 }

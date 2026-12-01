@@ -1,3 +1,4 @@
+import type { MessageView } from "./shared/views";
 import { createServer } from "node:net";
 import { OrcaError } from "./errors";
 import { lookup } from "node:dns/promises";
@@ -27,10 +28,11 @@ export type Places = {
 };
 
 /**
- * Something orca tells the user: plain text (never markup), and the command that fixes it, if any.
- * The same shape as an error (OrcaError). Each place lays it out its own way.
+ * Something orca tells the user: plain text (never markup; it may span lines), and the command
+ * that fixes it, if any. The same shape as an error (OrcaError), and as the dashboard's contract
+ * sends it. Each place lays it out its own way.
  */
-export type Message = { text: string; fix?: string };
+export type Message = MessageView;
 
 /**
  * The person at the terminal: what orca tells them, and asking them. A command's outcome isn't
@@ -75,7 +77,7 @@ export function realContext(): Context {
     orcaDir,
     home,
     say: (line = "") => console.log(line),
-    warn: (m) => tell({ say: (l = "") => console.log(l) }, m),
+    warn: (m) => tellWarning({ say: (l = "") => console.log(l) }, m),
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,
@@ -121,3 +123,6 @@ export function tell(ctx: Pick<Console, "say">, m: Message) {
   ctx.say(m.text);
   if (m.fix) ctx.say(`  ${m.fix}`);
 }
+
+/** A warning as the command line shows it: marked, so it reads as one there as on the dashboard */
+export const tellWarning = (ctx: Pick<Console, "say">, m: Message) => tell(ctx, { text: `! ${m.text}`, fix: m.fix });

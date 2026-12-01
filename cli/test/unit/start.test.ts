@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { start } from "../../commands/start";
+import { keepRunning, start } from "../../commands/start";
 import { fakeContext } from "../support/fake";
 
 function folder(home: string, name = "app") {
@@ -150,8 +150,8 @@ test("an out-of-date container says what recreating keeps and loses, then opens 
   expect(out).toContain("Not on the current image");
   expect(out).toContain("2026-09-02");
   expect(out).toContain("orca stop app, then orca start --fresh");
-  expect(out).toMatch(/Kept:.*~/);
-  expect(out).toContain("Reset:");
+  // One warning, its fix saying what recreating keeps and resets
+  expect(out).toMatch(/! Not on the current image[^\n]*\n  To switch: .*keeps the project folder, ~ .*resets everything else/);
   expect(t.attached[0]).toContain("tmux");
 });
 
@@ -419,5 +419,11 @@ test("makeOnly makes the container stopped, without a terminal", async () => {
   await start(t.ctx, folder(t.home), { makeOnly: true });
   expect(t.calls.some((c) => c[0] === "create")).toBe(true);
   expect(t.state.containers[0].running).toBe(false);
+  expect(t.attached).toHaveLength(0);
+});
+
+test("keeping running a new container from an image before terminals refuses, rather than attaching a shell", async () => {
+  const t = fakeContext({ noTerminals: ["sha256:new"] });
+  await expect(keepRunning(t.ctx, folder(t.home))).rejects.toMatchObject({ message: expect.stringContaining("can't be kept running without one") });
   expect(t.attached).toHaveLength(0);
 });

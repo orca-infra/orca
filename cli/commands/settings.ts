@@ -20,12 +20,13 @@ export async function settings(ctx: Context, project: string | null, opts: Setti
     const was = new Map(projects.map((p) => [p.name, effective(ctx, p.name)]));
     writeDefaultSettings(ctx, { ...readDefaultSettings(ctx), ...changes });
     // Projects that follow the defaults get them now
+    const followed: string[] = [];
     for (const p of projects) {
       const now = effective(ctx, p.name);
-      if (!same(now, was.get(p.name)!)) ctx.say((await apply(ctx, p, now)).text);
+      if (!same(now, was.get(p.name)!)) followed.push((await apply(ctx, p, now)).text);
     }
     warn(ctx, defaultResources(ctx), total);
-    return defaults(ctx);
+    return { text: [defaults(ctx).text, ...followed].join("\n") };
   }
 
   if (!project) throw new OrcaError("This folder isn't in a project.", "orca settings <project>, or for every project's defaults: orca settings --defaults");

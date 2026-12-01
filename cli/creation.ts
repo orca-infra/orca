@@ -44,7 +44,12 @@ export function checkWithout(ids: string[], where: string) {
 }
 
 /** Applies the creation features to a new home, printing what each did. */
-/** Applies the creation features to a new home, handing what each did to `done` as it's applied (the caller tells the user). */
+/**
+ * Applies the creation features to a new home, handing what each did to `done` as it's applied
+ * (the caller tells the user). Known exception to "the core returns facts": each feature describes
+ * what it did itself, as entries in this list do; with one feature, facts per feature would be more
+ * machinery than wording. Turn them into facts when a second feature, or a second place, needs them.
+ */
 export async function applyCreation(ctx: Mac, home: string, without: string[], done: (what: string) => void) {
   for (const f of CREATION) done(without.includes(f.id) ? `${f.label}: left out (without ${f.id})` : await f.apply(ctx, home));
 }

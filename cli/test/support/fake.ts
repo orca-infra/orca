@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tell, type Context, type Message } from "../../context";
+import { tell, tellWarning, type Context, type Message } from "../../context";
 import type { Docker, Result } from "../../docker";
 
 export type FakeContainer = {
@@ -253,7 +253,7 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
     orcaDir: join(home, ".orca"),
     home,
     say: (line = "") => void lines.push(line),
-    warn: (m) => (warnings.push(m), tell({ say: (l = "") => void lines.push(l) }, m)),
+    warn: (m) => (warnings.push(m), tellWarning({ say: (l = "") => void lines.push(l) }, m)),
     // A question with no answer scripted fails the test, rather than counting as a yes
     ask: answers.length
       ? async (question) => {

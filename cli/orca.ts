@@ -87,7 +87,8 @@ Your code is never deleted. Projects are in ~/.orca/projects; settings in
 /** This orca, for updating or switching itself */
 const self = () => ({ version: VERSION, built: BUILT, execPath: process.execPath, fetch, platform: process.platform, arch: process.arch });
 
-async function main(all: string[]): Promise<number> {
+/** Runs the command: its exit code, or its outcome, which the caller prints (so none is dropped) */
+async function main(all: string[]): Promise<number | Message> {
   if (all[0] === VIEW_COMMAND) return drawView(all[1]);
   // Everything after `--` is a command to run in the container: orca start . -- claude
   const dd = all.indexOf("--");
@@ -129,8 +130,6 @@ async function main(all: string[]): Promise<number> {
   // Questions answered with the arrow keys, when there's a terminal to ask on
   if (ctx.ask) ctx.choose = (question, options) => show(uiLogFile(ctx), "choose", { question, options });
   const [command, ...args] = positionals;
-  /** A command's outcome, printed last; exit 0 */
-  const told = (m: Message) => (tell(ctx, m), 0);
   const one = (what: string) => {
     if (args.length !== 1) throw new OrcaError(`orca ${command} takes one ${what}.`, `orca ${command} <${what}>`);
     return args[0];
@@ -143,11 +142,11 @@ async function main(all: string[]): Promise<number> {
       if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca start [folder] -- <command>");
       return start(ctx, args[0] ?? ".", { fresh: values.fresh, command: inner, new: values.new, terminal: values.terminal, without: values.without, image: values.image });
     case "up":
-      return keepRunning(ctx, args[0] ?? ".", { fresh: values.fresh, without: values.without, image: values.image }).then(told);
+      return keepRunning(ctx, args[0] ?? ".", { fresh: values.fresh, without: values.without, image: values.image });
     case "stop": {
       const project = args[0] ?? projectAt(ctx, process.cwd());
       if (!project) throw new OrcaError("This folder isn't in a project.", "orca stop <project>");
-      return stop(ctx, project, { yes: values.yes }).then(told);
+      return stop(ctx, project, { yes: values.yes });
     }
     case "settings":
       if (args.length > 1) throw new OrcaError("orca settings takes one project.", "orca settings <project> --memory 12g");
@@ -155,7 +154,7 @@ async function main(all: string[]): Promise<number> {
         memory: values.memory,
         cpus: values.cpus,
         defaults: values.defaults,
-      }).then(told);
+      });
     case "new":
       return create(ctx, one("name"), { without: values.without });
     case "list":
@@ -163,7 +162,7 @@ async function main(all: string[]): Promise<number> {
       return list(ctx, { json: values.json }).then(() => 0);
     case "delete":
     case "rm":
-      return del(ctx, one("project"), { home: values.home, yes: values.yes }).then(told);
+      return del(ctx, one("project"), { home: values.home, yes: values.yes });
     case "forward": {
       const project = values.project ?? projectAt(ctx, process.cwd());
       if (!project) throw new OrcaError("This folder isn't in a project.", "Run it from a project folder, or pass --project <name>");
@@ -174,7 +173,7 @@ async function main(all: string[]): Promise<number> {
       if (args.length > 1) throw new OrcaError("orca forward takes one port.", "orca forward <port>");
       // --remove takes a port, or one of a port's URLs
       const remove = values.remove !== undefined && /^[a-z]+:/i.test(values.remove) ? values.remove : port(values.remove);
-      return forward(ctx, { project, add: port(args[0]), url: values.url, remove }).then(told);
+      return forward(ctx, { project, add: port(args[0]), url: values.url, remove });
     }
     case "serve":
       return serve(ctx, { open: !values["no-open"] });
@@ -208,7 +207,8 @@ function say(text: string) {
 }
 
 main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
+  // A command's outcome is the last thing it prints
+  (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l) }, ended), 0)),
   (err) => {
     const red = process.stderr.isTTY && !process.env.NO_COLOR ? (s: string) => `\x1b[31m${s}\x1b[0m` : (s: string) => s;
     if (err instanceof OrcaError) {

@@ -133,6 +133,15 @@ for (const { what, owners, pattern, within } of OWNED)
     expect(scope.filter((f) => !owners.includes(moduleOf(f)) && pattern.test(code(f)))).toEqual([]);
   });
 
+test("below commands/, code takes the parts of the context it uses, never all of it, and never talks to the user", () => {
+  const core = files.filter((f) => layerOf(moduleOf(f)) === "core" && moduleOf(f) !== "context");
+  // Named in what it imports from the context: Context (everything) or Console (the user)
+  const takes = core.filter((f) => /import[^;]*\b(Context|Console)\b[^;]*from\s+["']\.\/context["']/.test(source(f)));
+  // Or used, typed or not
+  const talks = core.filter((f) => /\.(print|ask|choose)\(/.test(code(f)));
+  expect({ takes, talks }).toEqual({ takes: [], talks: [] });
+});
+
 test("the Dockerfile's image generation is the one compat.ts says orca makes", () => {
   const label = /orca\.generation="(\d+)"/.exec(readFileSync(join(CLI, "../Dockerfile"), "utf8"))?.[1];
   expect(Number(label)).toBe(CURRENT);

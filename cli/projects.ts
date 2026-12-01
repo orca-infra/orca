@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { beforeHomes } from "./compat";
-import { type Context } from "./context";
+import { type Places, type Runtime } from "./context";
 import { homeDir, ownWorkspaceDir } from "./state";
 import { listContainers, type Container } from "./containers";
 import { migrated, readFolder, recordNames } from "./records";
@@ -31,7 +31,7 @@ export type Project = {
 /** When a project's container (or its older one) last started; ms since epoch, 0 for never */
 export const lastUsed = (p: Project) => Math.max(p.container?.startedAt ?? 0, p.legacy?.startedAt ?? 0);
 
-export async function loadProjects(ctx: Context): Promise<Project[]> {
+export async function loadProjects(ctx: Runtime & Places): Promise<Project[]> {
   const [containers, latest] = await Promise.all([listContainers(ctx), latestImage(ctx)]);
   const names = recordNames(ctx);
 

@@ -1,5 +1,5 @@
-import type { Context } from "./context";
-import { OrcaError } from "./errors";
+import type { Context } from "../context";
+import { OrcaError } from "../errors";
 
 /**
  * A step of a command, over the command's state `S`. Every step says whether the command needs

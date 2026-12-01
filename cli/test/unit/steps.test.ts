@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { OrcaError } from "../../errors";
-import { runSteps, type Step } from "../../steps";
+import { runSteps, type Step } from "../../commands/steps";
 import { fakeContext } from "../support/fake";
 
 type S = { ran: string[] };

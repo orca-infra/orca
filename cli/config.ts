@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { OrcaError } from "./errors";
-import { tilde, type Context } from "./context";
+import { tilde, type Places } from "./context";
 import { configFile } from "./state";
 
 /** Orca's settings, in ~/.orca/config.json. Every key is optional. */
@@ -23,7 +23,7 @@ export type Config = {
 const DEFAULTS: Config = { proxyPort: 7320, servePort: 7321 };
 
 
-export function readConfig(ctx: Context): Config {
+export function readConfig(ctx: Places): Config {
   const file = configFile(ctx);
   if (!existsSync(file)) return DEFAULTS;
   let raw: Partial<Config>;
@@ -46,7 +46,7 @@ export function readConfig(ctx: Context): Config {
 }
 
 /** Sets (or, for undefined, removes) keys in config.json, keeping the rest of it as it is. */
-export function writeConfig(ctx: Context, changes: Partial<Config>) {
+export function writeConfig(ctx: Places, changes: Partial<Config>) {
   const file = configFile(ctx);
   const raw = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : {};
   for (const [k, v] of Object.entries(changes)) if (v === undefined) delete raw[k];

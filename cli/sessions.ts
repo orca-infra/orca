@@ -1,15 +1,15 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Context } from "./context";
+import { type Places } from "./context";
 import { homeDir } from "./state";
 
 /** A Claude session in a project's home, as the dashboard lists it. */
 export type Session = { project: string; id: string; title: string; updated: number };
 
 /** Where Claude keeps sessions for /workspace, inside a project's home */
-const sessionsDir = (ctx: Context, project: string) => join(homeDir(ctx, project), ".claude/projects/-workspace");
+const sessionsDir = (ctx: Places, project: string) => join(homeDir(ctx, project), ".claude/projects/-workspace");
 
-export function listSessions(ctx: Context, project: string): Session[] {
+export function listSessions(ctx: Places, project: string): Session[] {
   const dir = sessionsDir(ctx, project);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)

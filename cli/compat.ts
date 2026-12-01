@@ -1,5 +1,4 @@
 import { OrcaError } from "./errors";
-import { type Context } from "./context";
 import { LABELS } from "./names";
 import { type Container } from "./containers";
 
@@ -80,14 +79,15 @@ export const imageHasTerminals = (image: { generation: number }) => image.genera
 export const olderFor = (c: Container) => OLDER.filter((o) => generation(c) < o.below);
 
 /**
- * Says when a container is from a deprecated generation, and refuses one from a removed one.
- * `recreate` is the command that makes it current again.
+ * Refuses a container from a removed generation; for one from a deprecated generation, returns
+ * what to tell the user (null otherwise). `recreate` is the command that makes it current again.
  */
-export function checkSupported(ctx: Context, c: Container, recreate: string) {
+export function checkSupported(c: Container, recreate: string): string | null {
   for (const o of olderFor(c)) {
     if (o.status === "removed")
       throw new OrcaError(`${c.name} was made by an older orca (${o.id}: ${o.what}), which this one no longer supports.`, `Recreate it (keeps the folder and the home): ${recreate}`);
     if (typeof o.status === "object")
-      ctx.print(`${c.name} was made by an older orca (${o.id}), supported until ${o.status.deprecated}. Recreate it before then (keeps the folder and the home): ${recreate}`);
+      return `${c.name} was made by an older orca (${o.id}), supported until ${o.status.deprecated}. Recreate it before then (keeps the folder and the home): ${recreate}`;
   }
+  return null;
 }

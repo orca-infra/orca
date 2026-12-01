@@ -2,13 +2,13 @@
 // forwards file (state.ts), and how an address is read. The proxy (proxy.ts) serves them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readConfig } from "./config";
-import { type Context } from "./context";
+import { type Mac, type Places } from "./context";
 import { OrcaError } from "./errors";
 import { hostFor } from "./names";
 import { recordNames } from "./records";
 import { forwardsFile } from "./state";
 
-export const urlFor = (ctx: Context, port: number, project: string) =>
+export const urlFor = (ctx: Places & Mac, port: number, project: string) =>
   `http://${hostFor(port, project)}:${readConfig(ctx).proxyPort}`;
 
 
@@ -16,7 +16,7 @@ export const urlFor = (ctx: Context, port: number, project: string) =>
 export type Forward = { port: number; urls: string[] };
 
 /** A project's forwards, from its file: a line per port ("3000"), and one per extra address ("3000 https://dev.myapp.com"). */
-export function readForwards(ctx: Context, project: string): Forward[] {
+export function readForwards(ctx: Places & Mac, project: string): Forward[] {
   const file = forwardsFile(ctx, project);
   if (!existsSync(file)) return [];
   const forwards = new Map<number, Forward>();
@@ -31,13 +31,13 @@ export function readForwards(ctx: Context, project: string): Forward[] {
   return [...forwards.values()].sort((a, b) => a.port - b.port);
 }
 
-export function writeForwards(ctx: Context, project: string, forwards: Forward[]) {
+export function writeForwards(ctx: Places & Mac, project: string, forwards: Forward[]) {
   const sorted = [...forwards].sort((a, b) => a.port - b.port);
   writeFileSync(forwardsFile(ctx, project), sorted.map((f) => [`${f.port}\n`, ...f.urls.map((u) => `${f.port} ${u}\n`)].join("")).join(""));
 }
 
 /** Every project's forwards, from the records. */
-export function allForwards(ctx: Context): ({ project: string } & Forward)[] {
+export function allForwards(ctx: Places & Mac): ({ project: string } & Forward)[] {
   // Sorted, so the proxy's config doesn't depend on the order the disk lists them in
   return recordNames(ctx)
     .sort()
@@ -61,13 +61,13 @@ export function parseAddress(text: string): Address {
 }
 
 /** The port inside the proxy's container that serves a Mac port: the usual addresses' is 80. */
-export const innerPort = (ctx: Context, macPort: number) => (macPort === readConfig(ctx).proxyPort ? 80 : macPort);
+export const innerPort = (ctx: Places & Mac, macPort: number) => (macPort === readConfig(ctx).proxyPort ? 80 : macPort);
 
 /** Whether a hostname needs pointing at the Mac (localhost and IP addresses already do). */
 export const needsPointing = (host: string) => !(host === "localhost" || host.endsWith(".localhost") || /^[\d.]+$|^\[/.test(host));
 
 /** Whether the Mac sends a hostname to itself, as a browser there would look it up. */
-export async function pointsHere(ctx: Context, host: string): Promise<boolean> {
+export async function pointsHere(ctx: Places & Mac, host: string): Promise<boolean> {
   if (!needsPointing(host)) return true;
   return (await ctx.lookup(host)).some((a) => a.startsWith("127.") || a === "::1");
 }

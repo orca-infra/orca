@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { caddyfile, type Server } from "./caddyfile";
 import { readConfig } from "./config";
 import { OrcaError } from "./errors";
-import { tilde, type Context } from "./context";
+import { tilde, type Mac, type Places, type Runtime } from "./context";
 import { docker, dockerSaid, probe } from "./docker";
 import { execIn, IN_CONTAINER, ranOutput } from "./in-container";
 import { containerName, hostFor, label, LABELS, networkName, PROXY, PROXY_DATA, PROXY_IMAGE } from "./names";
@@ -19,11 +19,11 @@ import { allForwards, innerPort, parseAddress, type Forward } from "./forwards";
  */
 
 /** The command that makes this Mac trust it, for the platforms orca knows one for. */
-export const trustCommand = (ctx: Context) =>
+export const trustCommand = (ctx: Runtime & Places & Mac) =>
   process.platform === "darwin" ? `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ${tilde(ctx, caFile(ctx))}` : null;
 
 /** Refuses, saying which and what to do, when a port the proxy publishes is taken on the Mac. */
-async function checkPortsFree(ctx: Context, port: number, ports: number[]) {
+async function checkPortsFree(ctx: Runtime & Places & Mac, port: number, ports: number[]) {
   for (const p of [port, ...ports])
     if (!(await ctx.portFree(p)))
       throw p === port
@@ -32,7 +32,7 @@ async function checkPortsFree(ctx: Context, port: number, ports: number[]) {
 }
 
 /** Makes sure the project's own network exists. */
-export async function ensureNetwork(ctx: Context, project: string): Promise<string> {
+export async function ensureNetwork(ctx: Runtime & Places & Mac, project: string): Promise<string> {
   const name = networkName(project);
   if ((await probe(ctx, ["network", "inspect", name])).code !== 0)
     await docker(ctx, ["network", "create", "--label", label("network", project), name]);
@@ -40,7 +40,7 @@ export async function ensureNetwork(ctx: Context, project: string): Promise<stri
 }
 
 /** Removes the project's own network, if it has one; the proxy leaves it first. */
-export async function removeNetwork(ctx: Context, project: string) {
+export async function removeNetwork(ctx: Runtime & Places & Mac, project: string) {
   const network = networkName(project);
   if ((await probe(ctx, ["network", "inspect", network])).code !== 0) return;
   const proxy = (await listContainers(ctx)).find((c) => c.name === PROXY);
@@ -48,7 +48,7 @@ export async function removeNetwork(ctx: Context, project: string) {
   await docker(ctx, ["network", "rm", network]);
 }
 
-async function projectNetworks(ctx: Context): Promise<{ name: string; subnets: string[] }[]> {
+async function projectNetworks(ctx: Runtime & Places & Mac): Promise<{ name: string; subnets: string[] }[]> {
   const names = (await docker(ctx, ["network", "ls", "--filter", `label=${LABELS.network}`, "--format", "{{.Name}}"])).split("\n").filter(Boolean);
   if (names.length === 0) return [];
   const nets = JSON.parse(await docker(ctx, ["network", "inspect", ...names])) as { Name: string; IPAM: { Config: { Subnet?: string }[] | null } }[];
@@ -56,7 +56,7 @@ async function projectNetworks(ctx: Context): Promise<{ name: string; subnets: s
 }
 
 /** Copies the authority's certificate out of the proxy, waiting the moment Caddy takes to make it the first time. */
-async function copyCa(ctx: Context) {
+async function copyCa(ctx: Runtime & Places & Mac) {
   for (let i = 0; i < 20; i++) {
     const r = await probe(ctx, execIn(PROXY, IN_CONTAINER.proxyCa));
     const cert = r.code === 0 ? (ranOutput(IN_CONTAINER.proxyCa, r.stdout)?.join("\n") ?? "") + "\n" : "";
@@ -70,7 +70,7 @@ async function copyCa(ctx: Context) {
 }
 
 /** The Mac ports the proxy is published on for extra addresses, besides proxyPort. */
-function extraPorts(ctx: Context, forwards: Forward[]): number[] {
+function extraPorts(ctx: Runtime & Places & Mac, forwards: Forward[]): number[] {
   const ports = forwards.flatMap((f) => f.urls.map((u) => parseAddress(u).port)).filter((p) => innerPort(ctx, p) !== 80);
   return [...new Set(ports)].sort((a, b) => a - b);
 }
@@ -79,7 +79,7 @@ function extraPorts(ctx: Context, forwards: Forward[]): number[] {
 export type ProxyState = { port: number; ports: number[]; running: boolean };
 
 /** Brings the proxy in line with every project's forwards: config, port, networks, running. */
-export async function syncProxy(ctx: Context): Promise<ProxyState> {
+export async function syncProxy(ctx: Runtime & Places & Mac): Promise<ProxyState> {
   const { proxyPort: port } = readConfig(ctx);
   const forwards = allForwards(ctx);
   let proxy = (await listContainers(ctx)).find((c) => c.name === PROXY) ?? null;
@@ -149,7 +149,7 @@ export async function syncProxy(ctx: Context): Promise<ProxyState> {
 }
 
 /** Whether the proxy is running, without changing anything. */
-export async function proxyState(ctx: Context): Promise<ProxyState> {
+export async function proxyState(ctx: Runtime & Places & Mac): Promise<ProxyState> {
   const proxy = (await listContainers(ctx)).find((c) => c.name === PROXY);
   return { port: readConfig(ctx).proxyPort, ports: extraPorts(ctx, allForwards(ctx)), running: Boolean(proxy?.running) };
 }

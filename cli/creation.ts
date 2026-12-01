@@ -2,7 +2,7 @@
 // Each can be left out, per project (--without) or for every new one ("without" in config.json).
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Context } from "./context";
+import { type Mac } from "./context";
 import { OrcaError } from "./errors";
 import { WORKSPACE_FILE } from "./workspace-file";
 
@@ -10,7 +10,7 @@ type CreationFeature = {
   id: string;
   label: string;
   /** Applies it to a new home; returns what to tell the user */
-  apply: (ctx: Context, home: string) => Promise<string>;
+  apply: (ctx: Mac, home: string) => Promise<string>;
 };
 
 export const CREATION: CreationFeature[] = [
@@ -44,6 +44,9 @@ export function checkWithout(ids: string[], where: string) {
 }
 
 /** Applies the creation features to a new home, printing what each did. */
-export async function applyCreation(ctx: Context, home: string, without: string[]) {
-  for (const f of CREATION) ctx.print(without.includes(f.id) ? `${f.label}: left out (without ${f.id})` : await f.apply(ctx, home));
+/** Applies the creation features to a new home; returns what each did, to tell the user. */
+export async function applyCreation(ctx: Mac, home: string, without: string[]): Promise<string[]> {
+  const said: string[] = [];
+  for (const f of CREATION) said.push(without.includes(f.id) ? `${f.label}: left out (without ${f.id})` : await f.apply(ctx, home));
+  return said;
 }

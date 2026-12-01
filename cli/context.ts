@@ -8,19 +8,36 @@ import { realDocker, type Docker, type Result } from "./docker";
 /** One answer to a question asked with `choose`: what it shows, and what choosing it returns. */
 export type Option = { label: string; value: string };
 
-/** Everything a command needs from the outside world, so tests can replace any of it. */
-export type Context = {
-  docker: Docker;
+/**
+ * Everything outside the code, in parts, so a function takes only the parts it uses and its
+ * signature shows what it can reach. Commands, the server and the UI take the whole Context;
+ * code below them takes parts (and never Console: only commands talk to the user). Tests replace any of it.
+ */
+export type Context = Runtime & Console & Mac & Web & Places;
+
+/** Docker, called only through docker.ts */
+export type Runtime = { docker: Docker };
+
+/** Where things are on the Mac */
+export type Places = {
   /** ~/.orca on the Mac (ORCA_DIR overrides it) */
   orcaDir: string;
   /** The user's home on the Mac, for showing paths as ~/... */
   home: string;
+};
+
+/** The person at the terminal: what orca tells them, and asking them */
+export type Console = {
   print: (line?: string) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */
   choose: ((question: string, options: Option[]) => Promise<string | null>) | null;
   color: boolean;
+};
+
+/** The Mac itself: its programs, windows, hostnames and ports */
+export type Mac = {
   /** Starts a program on the Mac without waiting for it (e.g. a terminal window) */
   launch: (argv: string[]) => Promise<void>;
   /** Runs a program on the Mac and captures its output (e.g. git config, for a new home) */
@@ -29,7 +46,10 @@ export type Context = {
   lookup: (hostname: string) => Promise<string[]>;
   /** Whether a port on the Mac's 127.0.0.1 is free to publish: false only when something listens on it */
   portFree: (port: number) => Promise<boolean>;
-  /** The web, for what's published on GitHub (images, orca's builds) */
+};
+
+/** The web, for what's published on GitHub (images, orca's builds) */
+export type Web = {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -78,6 +98,6 @@ export function realContext(): Context {
 
 
 /** Shows a host path the way the user would type it. */
-export function tilde(ctx: Context, path: string): string {
+export function tilde(ctx: Places, path: string): string {
   return path === ctx.home || path.startsWith(ctx.home + "/") ? "~" + path.slice(ctx.home.length) : path;
 }

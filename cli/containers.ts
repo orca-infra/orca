@@ -1,5 +1,5 @@
 // Docker's containers, as orca sees them.
-import type { Context } from "./context";
+import { type Runtime } from "./context";
 import { docker } from "./docker";
 import { HOME, WORKSPACE } from "./container-spec";
 
@@ -46,7 +46,7 @@ export function parseContainer(c: Inspected): Container {
   };
 }
 
-export async function listContainers(ctx: Context): Promise<Container[]> {
+export async function listContainers(ctx: Runtime): Promise<Container[]> {
   const ids = await docker(ctx, ["ps", "-a", "-q"]);
   const list = ids.split("\n").filter(Boolean);
   if (list.length === 0) return [];

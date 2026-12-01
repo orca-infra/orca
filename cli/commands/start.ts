@@ -17,7 +17,7 @@ import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
 import { configFile, HOME_HOLDS, homeDir } from "../state";
 import { listContainers, type Container } from "../containers";
 import { claimRecord, hasHome, migrated, recordFor } from "../records";
-import { runSteps, type Step } from "../steps";
+import { runSteps, type Step } from "./steps";
 import { allForwards } from "../forwards";
 import { PROJECT_NAME, PROJECT_NAME_RULE } from "../shared/project";
 
@@ -89,7 +89,7 @@ const STEPS: Step<Start>[] = [
   {
     name: "the workspace file",
     optional: { failed: () => "The workspace file couldn't be written", skipping: () => "Editors open the folder as one root until it is; the next orca start tries again." },
-    run: (s) => workspaceFile(s.ctx, s.name, s.folder, s.without),
+    run: (s) => workspaceFile(s.ctx, s.name, s.folder, s.without).forEach((l) => s.ctx.print(l)),
   },
   {
     name: "no older container still to migrate",
@@ -152,7 +152,10 @@ const STEPS: Step<Start>[] = [
     name: "a container this orca still supports",
     needed: true,
     when: reusing,
-    run: (s) => checkSupported(s.ctx, s.existing!, `orca stop ${s.name}, then orca start --fresh ${tilde(s.ctx, s.folder)}`),
+    run: (s) => {
+      const notice = checkSupported(s.existing!, `orca stop ${s.name}, then orca start --fresh ${tilde(s.ctx, s.folder)}`);
+      if (notice) s.ctx.print(notice);
+    },
   },
   {
     name: "saying when it isn't on the current image",
@@ -200,7 +203,7 @@ async function makeContainer(s: Start): Promise<number> {
   const latest = s.chosen?.image ?? (await latestImage(c));
   if (!latest) throw new OrcaError("The orca image isn't on this Mac yet.", "Run: orca update");
   c.print(`Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
-  if (s.newHome) await applyCreation(c, s.home, s.without);
+  if (s.newHome) for (const l of await applyCreation(c, s.home, s.without)) c.print(l);
   const spec = containerArgs({ name: s.name, folder: s.folder, home: s.home, network: s.network, resources: effective(c, s.name) });
   const create = ["--name", s.container, "--label", label("project", s.name), ...spec, s.chosen?.ref ?? CURRENT_IMAGE];
   if (s.opts.makeOnly) {

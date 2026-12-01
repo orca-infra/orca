@@ -3,8 +3,9 @@ import { LoadError, StateLabel, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { forwardRows, NotPointing, TrustNote } from "../components/forwards";
-import { useAction, useInfo, useProjects, type ProjectView } from "../lib/api";
+import { useAction, useInfo, useProjects } from "../lib/api";
 import { cn } from "../lib/utils";
+import { type ProjectView } from "../../shared/views";
 
 /** Every project's forwards, with whether each one can open: the proxy up, and its project running. */
 export function Forwards() {

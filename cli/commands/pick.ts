@@ -9,10 +9,9 @@ import { show } from "../ui/show";
 import { del } from "./delete";
 import { list } from "./list";
 import { create } from "./new";
-import { start } from "./start";
-import { HOME_HOLDS, RECREATING } from "../shared/project";
+import { RECREATING, start } from "./start";
 import { stop } from "./stop";
-import { homeDir, uiLogFile } from "../state";
+import { HOME_HOLDS, homeDir, uiLogFile } from "../state";
 
 /** `orca` on its own: the picker; without a terminal, the plain list instead. */
 export async function pick(ctx: Context): Promise<number> {

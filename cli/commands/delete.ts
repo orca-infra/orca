@@ -6,10 +6,10 @@ import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { removeNetwork, syncProxy } from "../proxy";
 import { PROXY } from "../names";
-import { homeDir, ownWorkspaceDir, recordDir } from "../state";
+import { HOME_HOLDS, homeDir, ownWorkspaceDir, recordDir } from "../state";
 import { listContainers } from "../containers";
 import { allForwards } from "../forwards";
-import { HOME_HOLDS, migrateCommand } from "../shared/project";
+import { migrateCommand } from "../compat";
 
 export type DeleteOptions = { home?: boolean; yes?: boolean };
 

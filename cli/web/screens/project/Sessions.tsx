@@ -1,8 +1,9 @@
 // Its Claude sessions, to resume.
 import { Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
-import { useAction, type ProjectDetail } from "../../lib/api";
+import { useAction } from "../../lib/api";
 import { ago } from "../../lib/utils";
+import { type ProjectDetail } from "../../../shared/views";
 
 export function Sessions({ p }: { p: ProjectDetail }) {
   const open = useAction("open");

@@ -19,9 +19,8 @@ import { realContext } from "./context";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
 import { drawView, show, VIEW_COMMAND } from "./ui/show";
-import { uiLogFile } from "./state";
+import { HOME_HOLDS, uiLogFile } from "./state";
 import { projectAt } from "./records";
-import { HOME_HOLDS } from "./shared/project";
 
 const HELP = `orca: each project in its own container, with its own home
 

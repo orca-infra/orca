@@ -5,8 +5,9 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
-import { type ProjectView, useAction, useInfo, useProjects } from "../lib/api";
+import { useAction, useInfo, useProjects } from "../lib/api";
 import { PROJECT_NAME, PROJECT_NAME_RULE } from "../../shared/project";
+import { type ProjectView } from "../../shared/views";
 
 export function Projects() {
   const projects = useProjects();

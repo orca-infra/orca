@@ -4,7 +4,8 @@ import { LoadError, Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Skeleton } from "../../components/ui/skeleton";
-import { useAction, useBoxSettings, type ProjectDetail } from "../../lib/api";
+import { useAction, useBoxSettings } from "../../lib/api";
+import { type ProjectDetail } from "../../../shared/views";
 
 const GB = 1024 ** 3;
 const gb = (bytes: number) => String(+(bytes / GB).toFixed(1));

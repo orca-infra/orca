@@ -13,6 +13,8 @@ export const uiLogFile = (ctx: Context) => join(ctx.orcaDir, "orca.log");
 /** One folder per project: its record */
 export const projectsDir = (ctx: Context) => join(ctx.orcaDir, "projects");
 export const recordDir = (ctx: Context, project: string) => join(projectsDir(ctx), project);
+/** What a project's home holds, as orca says it (so what deleting it takes) */
+export const HOME_HOLDS = "logins, Claude memory and sessions, settings, installed tools";
 /** The project's home, mounted as ~: logins, Claude's memory and sessions, installed tools */
 export const homeDir = (ctx: Context, project: string) => join(recordDir(ctx, project), "home");
 /** The folder mounted as /workspace, one line */

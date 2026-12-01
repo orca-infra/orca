@@ -7,55 +7,18 @@ import { makeRecord } from "../commands/new";
 import { OrcaError } from "../errors";
 import { tilde, type Context } from "../context";
 import { stateOf } from "../present";
-import { migrateCommand, type State } from "../shared/project";
 import { lastUsed, loadProjects, type Project } from "../projects";
-import { dockerTotal, effective, memoryUsed, readBoxSettings, type BoxSettings, type Effective, type Resources } from "../box-settings";
-import { proxyState, trustCommand, type ProxyState } from "../proxy";
+import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
+import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
+import type { ActionResult, ApiError, ProjectView, SessionView, TerminalView } from "../shared/views";
 import { openInTerminal } from "../terminal";
-import { hasTerminals } from "../compat";
+import { hasTerminals, migrateCommand } from "../compat";
 import { activities, activity, listTerminals, type Activity, type Terminal } from "../terminals";
 import { inspectImage, latestImage } from "../images";
 import { caFile, ownWorkspaceDir } from "../state";
 import { allForwards, parseAddress, pointsHere, urlFor } from "../forwards";
-
-/** What the dashboard shows for a project. */
-export type ProjectView = {
-  name: string;
-  folder: string | null;
-  state: State;
-  imageUpdate: boolean;
-  managed: boolean;
-  /** Each forwarded port: its usual address, and any extra ones with whether the Mac sends their hostname to itself */
-  forwards: { port: number; url: string; urls: { url: string; pointsHere: boolean }[] }[];
-  /** How many terminals are open in its container */
-  terminalCount: number;
-  /** Started with orca up: it runs until stopped, terminals or not */
-  keptUp: boolean;
-  lastUsed: number;
-};
-export type ProjectDetail = ProjectView & {
-  sessions: Session[];
-  /** Open terminals; null when its container is from an image before terminals */
-  terminals: Terminal[] | null;
-  image: { container: string | null; newest: string | null };
-};
-/** A project's box settings: what its container gets and where each comes from, its own, what it uses, and what Docker has in all */
-export type BoxSettingsView = Effective & { own: BoxSettings; used: string | null; total: Resources | null };
-export type ActionResult = { messages: string[] };
-/** Orca's certificate authority for HTTPS forwards, and the command that makes this Mac trust it (null where orca knows none) */
-export type CertificateAuthority = { file: string; trust: string | null };
-export type ApiError = { error: string; fix?: string };
-
-/** What the dashboard shows in its header, and needs for new projects */
-export type InfoView = {
-  version: string;
-  proxy: ProxyState;
-  ca: CertificateAuthority;
-  /** Where a new project's code goes, with <name> for its name */
-  newProjectFolder: string;
-};
 
 /** A request to a route: what its path left open, and its body: the route's fields, each as sent (anything, until the handler checks it) */
 type Request_<K extends RouteName> = { params: Params; body: BodyOf<K> extends object ? { [F in keyof BodyOf<K>]?: unknown } : Record<string, never> };
@@ -66,11 +29,11 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
   const HANDLERS: { [K in RouteName]: (r: Request_<K>) => Promise<ResultOf<K>> } = {
     info: async () => ({
       version: opts.version,
-      proxy: await proxyState(ctx),
+      proxy: (({ port, ports, running }) => ({ port, ports, running }))(await proxyState(ctx)),
       ca: { file: tilde(ctx, caFile(ctx)), trust: trustCommand(ctx) },
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
-    sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name)).sort((a, b) => b.updated - a.updated).slice(0, 200),
+    sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {
       const projects = await loadProjects(ctx);
       const live = await activities(ctx, projects);
@@ -87,8 +50,14 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const latest = await latestImage(ctx);
       const container = p.container ? ((await inspectImage(ctx, p.container.image))?.created ?? null) : null;
       const live = p.container?.running && hasTerminals(p.container) ? await activity(ctx, p.container.name) : undefined;
-      const terminals = p.container && !hasTerminals(p.container) ? null : (live?.terminals ?? []);
-      return { ...view(p, await pointing(), live), sessions: listSessions(ctx, p.name), terminals, image: { container, newest: latest?.created ?? null } };
+      const terminals = p.container && !hasTerminals(p.container) ? null : (live?.terminals ?? []).map(terminalView);
+      return {
+        ...view(p, await pointing(), live),
+        sessions: listSessions(ctx, p.name).map(sessionView),
+        terminals,
+        image: { container, newest: latest?.created ?? null },
+        migrate: p.legacy && !p.container ? migrateCommand(p.folder && tilde(ctx, p.folder)) : null,
+      };
     },
     open: async ({ params, body }) => {
       const p = await project(params);
@@ -130,7 +99,10 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     settings: async ({ params }) => {
       const p = await project(params);
       const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
-      return { ...effective(ctx, p.name), own: readBoxSettings(ctx, p.name), used, total: await dockerTotal(ctx) };
+      const { memory, cpus, from } = effective(ctx, p.name);
+      const own = readBoxSettings(ctx, p.name);
+      const total = await dockerTotal(ctx);
+      return { memory, cpus, from, own: { memory: own.memory, cpus: own.cpus }, used, total: total && { memory: total.memory, cpus: total.cpus } };
     },
     setSettings: async ({ params, body }) => {
       const p = await project(params);
@@ -220,6 +192,10 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
 }
 
 const done = (message: string): ActionResult => ({ messages: [message] });
+
+/** The core's session and terminal, as the contract (shared/views.ts) sends them */
+const sessionView = ({ project, id, title, updated }: Session): SessionView => ({ project, id, title, updated });
+const terminalView = ({ name, attached, active, command, title }: Terminal): TerminalView => ({ name, attached, active, command, title });
 
 function port(v: unknown): number {
   const s = String(v);

@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
-import { useAction, type ProjectDetail } from "../../lib/api";
+import { useAction } from "../../lib/api";
 import { ago } from "../../lib/utils";
+import { type ProjectDetail } from "../../../shared/views";
 
 export function Terminals({ p }: { p: ProjectDetail }) {
   const open = useAction("open");

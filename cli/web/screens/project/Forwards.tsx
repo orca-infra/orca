@@ -5,7 +5,8 @@ import { Section } from "../../components/common";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { forwardRows, NotPointing, TrustNote } from "../../components/forwards";
-import { useAction, type ProjectDetail } from "../../lib/api";
+import { useAction } from "../../lib/api";
+import { type ProjectDetail } from "../../../shared/views";
 
 export function Forwards({ p }: { p: ProjectDetail }) {
   const add = useAction("addForward");

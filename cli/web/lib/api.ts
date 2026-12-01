@@ -1,12 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ActionResult, BoxSettingsView, ProjectDetail, ProjectView } from "../../server/api";
+import type { ActionResult } from "../../shared/views";
 import { pathOf, ROUTES, type ActionName, type BodyOf, type Params, type ResultOf, type RouteName } from "../../shared/routes";
 import { ApiFailure } from "./failure";
 import { useNotify } from "./notice";
-import type { Session } from "../../sessions";
-import type { Terminal } from "../../terminals";
-
-export type { BoxSettingsView, ProjectDetail, ProjectView, Session, Terminal };
 
 
 /** Every request carries the header and JSON body the server requires of its own page. */

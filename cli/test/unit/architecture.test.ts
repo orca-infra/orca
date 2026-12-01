@@ -1,6 +1,8 @@
 // The code's structure, checked: what may import what, and where the one way of doing each
-// thing lives. A failure here means a change has gone around that structure; the fix is to use
-// the module that owns it, not to loosen the rule.
+// thing lives. Two kinds of rule are here. The principles (no cycles, layers, one owner for each
+// thing, a pure shared/) hold as long as the design does. The particulars (which module owns
+// what, the patterns that recognize it) are today's design: when a change only goes around one,
+// use the owner; when the design itself should change, change the rule on purpose, and say why.
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
@@ -86,8 +88,20 @@ test(`modules import only from their own layer or below (${LAYERS.join(" < ")})`
   expect(upward).toEqual([]);
 });
 
-test("the web UI takes only types from outside itself and shared/ (it runs in the browser)", () => {
-  const outside = [...imports].filter(([m]) => layerOf(m) === "web").flatMap(([m, deps]) => deps.filter((d) => !["web", "shared"].includes(layerOf(d))).map((d) => `${m} → ${d}`));
+/** Every local module a file names in an import or export, types included (the parser above sees only what loads at runtime) */
+const named = (f: string) =>
+  [...source(f).matchAll(/^\s*(?:import|export)\b[^;]*?from\s+["'](\.[^"']+)["']/gm)].map((m) => {
+    const path = normalize(join(dirname(moduleOf(f)), m[1])).replace(/\.(tsx?|jsx?)$/, "");
+    return modules.has(path) ? path : `${path}/index`;
+  });
+
+test("the web UI knows only itself and shared/, types included: the contract (shared/views.ts) is all it sees of the server", () => {
+  const outside = files.filter((f) => layerOf(moduleOf(f)) === "web").flatMap((f) => named(f).filter((d) => !["web", "shared"].includes(layerOf(d))).map((d) => `${f} → ${d}`));
+  expect(outside).toEqual([]);
+});
+
+test("shared/ knows only itself, types included: the contract owns its shapes", () => {
+  const outside = files.filter((f) => layerOf(moduleOf(f)) === "shared").flatMap((f) => named(f).filter((d) => layerOf(d) !== "shared").map((d) => `${f} → ${d}`));
   expect(outside).toEqual([]);
 });
 

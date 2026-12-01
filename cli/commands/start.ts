@@ -10,16 +10,16 @@ import { applyCreation, checkWithout } from "../creation";
 import { workspaceFile } from "../workspace-file";
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
-import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals } from "../compat";
+import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
 import { activity, checkReady, describe, keepUp, listTerminals, nextName } from "../terminals";
 import { shellArgs, terminalArgs } from "../in-container";
 import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
-import { configFile, homeDir } from "../state";
+import { configFile, HOME_HOLDS, homeDir } from "../state";
 import { listContainers, type Container } from "../containers";
 import { claimRecord, hasHome, migrated, recordFor } from "../records";
 import { runSteps, type Step } from "../steps";
 import { allForwards } from "../forwards";
-import { migrateCommand, PROJECT_NAME, PROJECT_NAME_RULE, RECREATING } from "../shared/project";
+import { PROJECT_NAME, PROJECT_NAME_RULE } from "../shared/project";
 
 export type StartOptions = {
   fresh?: boolean;
@@ -306,6 +306,9 @@ async function plainShell(ctx: Context, name: string, container: string, running
 }
 
 const count = (n: number) => `${n} terminal${n === 1 ? "" : "s"}`;
+
+/** What recreating a project's container (on another image) keeps, and what it resets */
+export const RECREATING = { kept: `the project folder, ~ (${HOME_HOLDS})`, reset: "everything else in the container, such as system packages" };
 
 async function noticeOutdated(ctx: Context, used: string, folder: string, name: string) {
   const latest = await latestImage(ctx);

@@ -1,7 +1,7 @@
 // When its container isn't on the current image: what recreating keeps and resets.
 import { Button } from "../../components/ui/button";
-import { useAction, type ProjectDetail } from "../../lib/api";
-import { RECREATING } from "../../../shared/project";
+import { useAction } from "../../lib/api";
+import { type ProjectDetail } from "../../../shared/views";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null);
 
@@ -18,9 +18,9 @@ export function ImageUpdate({ p }: { p: ProjectDetail }) {
       </p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 text-muted-foreground">
         <dt>Kept</dt>
-        <dd>{RECREATING.kept}</dd>
+        <dd>the project folder, ~ (logins, memory, settings, installed tools)</dd>
         <dt>Reset</dt>
-        <dd>{RECREATING.reset}</dd>
+        <dd>everything else in the container, such as system packages</dd>
       </dl>
       <div className="mt-3 flex items-center gap-3">
         <Button size="sm" variant="outline" disabled={running || recreate.isPending} onClick={() => recreate.mutate({ project: p.name })}>

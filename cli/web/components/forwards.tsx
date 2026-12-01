@@ -1,4 +1,5 @@
-import { useInfo, type ProjectView } from "../lib/api";
+import { useInfo } from "../lib/api";
+import { type ProjectView } from "../../shared/views";
 
 /** Under an extra address whose hostname the Mac doesn't send to itself: the line that would. */
 export function NotPointing({ url }: { url: string }) {

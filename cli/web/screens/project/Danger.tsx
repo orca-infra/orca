@@ -5,8 +5,8 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { useAction, type ProjectDetail } from "../../lib/api";
-import { HOME_HOLDS } from "../../../shared/project";
+import { useAction } from "../../lib/api";
+import { type ProjectDetail } from "../../../shared/views";
 
 export function Danger({ p }: { p: ProjectDetail }) {
   const [open, setOpen] = useState(false);
@@ -47,7 +47,7 @@ export function Danger({ p }: { p: ProjectDetail }) {
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={home} onCheckedChange={(v) => setHome(v === true)} className="mt-0.5" />
               <span>
-                Also delete its home: {HOME_HOLDS}.
+                Also delete its home: logins, Claude memory and sessions, settings, installed tools.
               </span>
             </label>
             <div className="grid gap-1.5">

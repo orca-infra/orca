@@ -27,7 +27,8 @@ export function describe(h: Health): Report {
   const used = h.memory.reduce((n, m) => n + m.used, 0);
   facts.push(`Containers: ${h.memory.length} running, using ${formatMemory(used)}${total ? ` of ${formatMemory(total)}` : ""}`);
   const files = h.openFiles && "count" in h.openFiles ? h.openFiles : null;
-  if (files) facts.push(`Docker's file sharing (${files.process}): ${files.count} files open${files.max ? `; macOS allows a process ${files.max}` : ""}`);
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (files) facts.push(`Docker's file sharing (${files.process}): ${n(files.count)} files open${files.max ? `, ${Math.round((100 * files.count) / files.max)}% of the ${n(files.max)} macOS allows a process` : ""}`);
   else if (h.openFiles && "unknown" in h.openFiles) facts.push(`Docker's file sharing: its open files can't be counted (${h.openFiles.unknown})`);
 
   // Folders from the Mac, as each running project's container sees them

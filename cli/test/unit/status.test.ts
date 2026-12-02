@@ -22,7 +22,7 @@ test("nothing down: the facts, and no problems", () => {
   const r = describe(healthy);
   expect(r.problems).toEqual([]);
   expect(r.facts.join("\n")).toContain("Folders from this Mac: there in all 2 running");
-  expect(r.facts.join("\n")).toContain("900 files open; macOS allows a process 245760");
+  expect(r.facts.join("\n")).toContain("900 files open, 0% of the 245,760 macOS allows a process");
 });
 
 test("Docker not answering is the one problem: nothing above it can be judged", () => {

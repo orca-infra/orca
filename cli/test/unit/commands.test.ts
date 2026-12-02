@@ -76,7 +76,7 @@ test("delete --home shows what's in the home, largest first, and the record's fi
   writeFileSync(join(t.dir, "forwards"), "3000\n");
   await told(t, del(t.ctx, "app", { home: true }));
   expect(t.output()).toMatch(/\.claude\/\s+2\.5 KB\n\s+\.gitconfig\s+6 B/);
-  expect(t.output()).toMatch(/record in .*: (project-path, forwards|forwards, project-path)/);
+  expect(t.output()).toMatch(/record in [^:]*: (?=[^\n]*project-path)(?=[^\n]*forwards)(?=[^\n]*orca\.log)/);
 });
 
 test("delete never removes the code of a project made by orca new", async () => {

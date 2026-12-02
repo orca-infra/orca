@@ -1,7 +1,7 @@
 import type { Context, Message, Places } from "../context";
 import { health, type Health } from "../health";
 import { formatMemory } from "../box-settings";
-import { PROXY } from "../names";
+import { CURRENT_IMAGE, PROXY } from "../names";
 import { notReady } from "../terminals";
 import type { LogEvent } from "../log";
 import { logsAt } from "./recovery";
@@ -10,6 +10,11 @@ import { logsAt } from "./recovery";
 export type Report = { facts: string[]; problems: Message[] };
 
 const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, or quit it and open it again";
+/**
+ * Docker Desktop's file sharing keeps a Mac file open for every file its VM's Linux has cached
+ * (Apple's virtualization framework does); dropping that cache closes them, without a restart
+ */
+const FREE_FILES = `Free its open files: docker run --rm --privileged --entrypoint sh ${CURRENT_IMAGE} -c 'sync; echo 2 > /proc/sys/vm/drop_caches'. If that doesn't help: ${RESTART_DOCKER}`;
 
 /** Status's facts and problems; the dashboard's leave out the open-file count, which takes a while */
 export async function report(ctx: Context, opts: { openFiles: boolean }): Promise<{ health: Health; report: Report }> {
@@ -34,7 +39,7 @@ export function describe(ctx: Places, h: Health): Report {
   const files = h.openFiles && "count" in h.openFiles ? h.openFiles : null;
   if (files) facts.push(`Docker's file sharing (${files.process}): ${n(files.count)} files open${files.max ? `, ${Math.round((100 * files.count) / files.max)}% of the ${n(files.max)} macOS allows a process` : ""}`);
   else if (h.openFiles && "unknown" in h.openFiles) facts.push(`Docker's file sharing: its open files can't be counted (${h.openFiles.unknown})`);
-  if (files?.max && files.count >= files.max) problems.push({ text: `Docker's file sharing has as many files open as macOS allows a process (${n(files.max)}).`, fix: RESTART_DOCKER });
+  if (files?.max && files.count >= files.max) problems.push({ text: `Docker's file sharing has as many files open as macOS allows a process (${n(files.max)}).`, fix: FREE_FILES });
 
   // Each running project's container: whether Docker can run a command in it, and its folders from the Mac
   const running = h.sharing.length;
@@ -42,7 +47,7 @@ export function describe(ctx: Places, h: Health): Report {
   facts.push(`Folders from this Mac: ${running === 0 ? "no project running" : missing.length === 0 ? `there in all ${running} running that could be asked` : `missing in ${missing.length} of ${running} running`}`);
   // None of several having its folders is file sharing itself, not the containers
   const sharingDown = running > 1 && missing.length === running;
-  if (sharingDown) problems.push({ text: `No running container has its folders from this Mac (${missing.map((s) => s.project).join(", ")}).`, fix: RESTART_DOCKER });
+  if (sharingDown) problems.push({ text: `No running container has its folders from this Mac (${missing.map((s) => s.project).join(", ")}).`, fix: FREE_FILES });
   for (const s of h.sharing) {
     const problem = notReady(ctx, s.readiness);
     if (problem && !(sharingDown && s.readiness.ran))

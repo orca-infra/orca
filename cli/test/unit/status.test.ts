@@ -37,7 +37,7 @@ test("every container missing its folders is file sharing itself: restart Docker
   const r = describe(P, { ...healthy, sharing: [ready("a", ["/workspace"]), ready("b", ["/workspace"])] });
   expect(r.problems).toHaveLength(1);
   expect(r.problems[0].text).toStartWith("No running container has its folders");
-  expect(r.problems[0].fix).toContain("docker desktop restart");
+  expect(r.problems[0].fix).toMatch(/drop_caches.*docker desktop restart/);
 });
 
 test("one container not ready: restart it first, then Docker Desktop", () => {

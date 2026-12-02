@@ -1,3 +1,4 @@
+import { fileLog } from "../../log";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ export type FakeContainer = {
   terminals?: string[];
   /** Marked by orca up (the mark is emptied on every start) */
   up?: boolean;
+  /** Docker's flag that a process in it ran out of memory */
+  oomKilled?: boolean;
   /** Its resources: memory in bytes, CPUs (8 GB and 4 unless set) */
   memory?: number;
   cpus?: number;
@@ -155,8 +158,12 @@ export function fakeDocker(state: FakeState) {
       }
       if (cmd === "info") {
         const t = state.total ?? { memory: 16 * 1024 ** 3, cpus: 10 };
+        if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
         return ok(`${t.memory} ${t.cpus}\n`);
       }
+      // Every running container, by name
+      if (cmd === "stats" && rest[rest.length - 1].includes("{{.Name}}"))
+        return ok(state.containers.filter((c) => c.running).map((c) => `${c.name}\t${c.used ?? "1GiB"} / ${c.memory}B\n`).join(""));
       if (cmd === "stats") {
         const c = find(rest[rest.length - 1]);
         return c?.running ? ok(`${c.used ?? "1GiB"} / ${c.memory}B\n`) : fail("not running");
@@ -228,7 +235,7 @@ function inspected(c: FakeContainer) {
   if (c.home) mounts.push({ Source: c.home, Destination: "/home/node" });
   return {
     Name: "/" + c.name,
-    State: { Running: c.running ?? false, StartedAt: c.startedAt ?? "0001-01-01T00:00:00Z" },
+    State: { Running: c.running ?? false, StartedAt: c.startedAt ?? "0001-01-01T00:00:00Z", OOMKilled: c.oomKilled ?? false },
     Image: c.image ?? "sha256:new",
     Config: { Labels: c.labels ?? null },
     Mounts: mounts,
@@ -250,6 +257,7 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const launched: string[][] = [];
   const ctx: Context = {
     docker,
+    log: fileLog({ orcaDir: join(home, ".orca"), home }),
     orcaDir: join(home, ".orca"),
     home,
     say: (line = "") => void lines.push(line),

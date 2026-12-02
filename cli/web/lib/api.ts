@@ -13,7 +13,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiFailure(data.error ?? res.statusText, res.status, data.fix);
+  if (!res.ok) throw new ApiFailure(data.error ?? res.statusText, res.status, data.fix, data.recover);
   return data as T;
 }
 
@@ -27,6 +27,8 @@ export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: () 
 export const useProject = (project: string) => useQuery({ queryKey: ["projects", project], queryFn: () => call("project", { project }), ...LIVE });
 // Less often: docker stats, for what it uses, takes a second or two
 export const useBoxSettings = (project: string) => useQuery({ queryKey: ["projects", project, "settings"], queryFn: () => call("settings", { project }), refetchInterval: 10000 });
+// Less often: it asks each running container whether its folders are there
+export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: () => call("health"), refetchInterval: 15000 });
 export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => call("sessions"), ...LIVE });
 
 /** What an action is given: its route's params and its body's fields, together */

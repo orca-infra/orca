@@ -42,6 +42,7 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
           <div className="text-pretty">
             <p>{notice.text}</p>
             {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
+            <Recover lines={notice.recover} />
             {notice.warnings?.map((w, i) => (
               <div key={i} className="mt-2 text-warning">
                 <p>{w.text}</p>
@@ -73,8 +74,15 @@ export function LoadError({ error }: { error: unknown }) {
     <div role="alert" className="rounded-md border border-destructive/40 px-4 py-3 text-sm text-destructive">
       <p>{error instanceof Error ? error.message : String(error)}</p>
       {error instanceof ApiFailure && error.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{error.fix}</p>}
+      <Recover lines={error instanceof ApiFailure ? error.recover : undefined} />
     </div>
   );
+}
+
+/** What to try next, in order, after orca's machinery failed: as the server words it */
+function Recover({ lines }: { lines?: string[] }) {
+  if (!lines?.length) return null;
+  return <pre className="mt-3 whitespace-pre-wrap font-mono text-xs text-muted-foreground">{lines.join("\n")}</pre>;
 }
 
 export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {

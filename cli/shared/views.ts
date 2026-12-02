@@ -72,4 +72,7 @@ export type BoxSettingsView = {
 export type MessageView = { text: string; fix?: string };
 /** What an action did, and anything to know even though it worked */
 export type ActionResult = { outcome: MessageView; warnings: MessageView[] };
-export type ApiError = { error: string; fix?: string };
+export type ApiError = { error: string; fix?: string; /** When orca's machinery failed rather than the request: what to try next, in order, as lines */ recover?: string[] };
+
+/** What's plainly true now about Docker, the Mac's file sharing and orca's containers; and what's down, each with its fix, the lowest layer first */
+export type HealthView = { facts: string[]; problems: MessageView[] };

@@ -3,7 +3,12 @@ export class OrcaError extends Error {
   constructor(
     message: string,
     readonly fix?: string,
+    /** stuck: orca's own machinery failed (Docker, a container), not the request, so what to try next is shown with it */
+    readonly opts: { stuck?: boolean } = {},
   ) {
     super(message);
   }
 }
+
+/** Whether a failure is orca's machinery's (or unforeseen) rather than the request's, so the ways to get going again apply */
+export const stuck = (e: unknown) => !(e instanceof OrcaError) || e.opts.stuck === true;

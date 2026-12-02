@@ -106,6 +106,13 @@ terminals() {
   "$ORCA" settings demo | tee out.txt
   grep -q "using .* of memory now" out.txt || fail "settings should show what it uses"
 
+  step "status finds nothing down, from Docker's own answers and the container's folders; the logs keep what orca did"
+  "$ORCA" status | tee out.txt
+  grep -q "Folders from this Mac: there in all 1 running" out.txt || fail "status should find demo's folders there"
+  grep -q "Nothing is down." out.txt || fail "status should find nothing down"
+  grep -q "docker update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its docker calls"
+  grep -q "orca status ok" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have the commands"
+
   step "start opens a terminal in it, and leaving that keeps it running"
   in_tty start "$T/dev/demo" | tee out.txt
   grep -q "Opening demo terminal 1" out.txt || fail "should open a terminal"

@@ -14,7 +14,7 @@ const box = (labels: Record<string, string>, home: string | null = "/h"): Contai
   home,
   networks: [],
   memory: 0,
-  cpus: 0,
+  cpus: 0, oomKilled: false,
 });
 
 const statuses = OLDER.map((o) => o.status);

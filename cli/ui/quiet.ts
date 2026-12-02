@@ -7,7 +7,7 @@ import { format } from "node:util";
  * log file instead of the terminal, where each would add a line on every redraw. Each distinct
  * message is written once. Returns a function that puts the console back.
  */
-export function quietConsole(logFile: string): () => void {
+export function quietConsole(file: string): () => void {
   const { error, warn } = console;
   const seen = new Set<string>();
   const log = (...args: unknown[]) => {
@@ -15,8 +15,8 @@ export function quietConsole(logFile: string): () => void {
     if (seen.has(message)) return;
     seen.add(message);
     try {
-      mkdirSync(dirname(logFile), { recursive: true });
-      appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`);
+      mkdirSync(dirname(file), { recursive: true });
+      appendFileSync(file, `${new Date().toISOString()} ${message}\n`);
     } catch {
       // Nowhere to write it; dropping it beats breaking the view
     }

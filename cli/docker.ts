@@ -3,6 +3,8 @@
 // docker() for what must succeed and probe() for questions; nothing calls ctx.docker.run itself.
 import { type Runtime } from "./context";
 import { OrcaError } from "./errors";
+import { firstLine } from "./log";
+import { runsInside } from "./in-container";
 
 export type Result = { code: number; stdout: string; stderr: string };
 
@@ -44,11 +46,21 @@ export const realDocker: Docker = {
  * Docker said; when Docker itself doesn't answer, it says that instead.
  */
 export async function docker(ctx: Runtime, args: string[]): Promise<string> {
+  const began = Date.now();
   const r = await ctx.docker.run(args);
+  ctx.log({
+    kind: "docker",
+    sub: args[0],
+    target: args.find((a) => a.startsWith("orca-") && !a.includes("=")) ?? null,
+    code: r.code,
+    ms: Date.now() - began,
+    // Never from inside a container
+    said: r.code !== 0 && !runsInside(args) ? firstLine(dockerSaid(r)) : null,
+  });
   if (r.code === 0) return r.stdout;
   if (r.code === 127) throw new OrcaError("Docker isn't installed.", "Install Docker Desktop: https://docs.docker.com/desktop/");
-  if (!(await answers(ctx))) throw new OrcaError("Docker isn't running.", `Start Docker Desktop, then try again. (Docker said: ${dockerSaid(r).split("\n")[0]})`);
-  throw new OrcaError(`docker ${args[0]} failed: ${dockerSaid(r)}`);
+  if (!(await answers(ctx))) throw new OrcaError("Docker isn't running.", `Start Docker Desktop, then try again. (Docker said: ${dockerSaid(r).split("\n")[0]})`, { stuck: true });
+  throw new OrcaError(`docker ${args[0]} failed: ${dockerSaid(r)}`, undefined, { stuck: true });
 }
 
 /** What Docker said about a failure: on stderr, or for some (an exec it couldn't start) on stdout. */

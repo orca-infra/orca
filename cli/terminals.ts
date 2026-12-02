@@ -47,21 +47,29 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
  * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
  */
 export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: { source: string; target: string }[]) {
+  const problem = await readiness(ctx, container, mounted);
+  if (problem)
+    throw new OrcaError(
+      `${container} isn't ready: ${problem}.`,
+      `Try: orca stop ${name}, then orca start again. If it still isn't ready, restart Docker Desktop. To work meanwhile: orca fallback`,
+      { stuck: true },
+    );
+}
+
+/** What a running container lacks for a terminal (Docker can't run a command in it, or a folder orca mounts isn't there); null when nothing */
+export async function readiness(ctx: Runtime & Places, container: string, mounted: { source: string; target: string }[]): Promise<string | null> {
   const check = IN_CONTAINER.ready(mounted.map((m) => m.target));
   const r = await probe(ctx, execIn(container, check));
   const lines = ranOutput(check, r.stdout);
   const missing = mounted.filter((m) => lines?.includes(`missing ${m.target}`));
+  ctx.log({ kind: "ready", target: container, ran: Boolean(lines), missing: missing.map((m) => m.target) });
   const problem =
     !lines
       ? `Docker couldn't run a command in it (${dockerSaid(r).split("\n")[0]})`
       : missing.length
         ? `${missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} there inside it`
         : null;
-  if (problem)
-    throw new OrcaError(
-      `${container} isn't ready: ${problem}.`,
-      `Try: orca stop ${name}, then orca start again. If it still isn't ready, restart Docker Desktop. To work meanwhile: orca fallback`,
-    );
+  return problem;
 }
 
 /** The terminals open in a running container. */

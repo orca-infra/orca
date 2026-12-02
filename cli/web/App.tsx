@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { NoticeBar, link } from "./components/common";
 import { NoticeProvider } from "./lib/notice";
-import { useInfo, useProjects } from "./lib/api";
+import { useHealth, useInfo, useProjects } from "./lib/api";
 import { cn } from "./lib/utils";
 import { Forwards } from "./screens/Forwards";
 import { Project } from "./screens/project";
@@ -22,6 +22,7 @@ export function App() {
   return (
     <div className="mx-auto min-h-dvh max-w-5xl px-6 pb-16">
       <Header route={route} />
+      <Down />
       <NoticeProvider render={(notice, clear) => <NoticeBar notice={notice} onClose={clear} />}>
         <main>
           {project ? <Project name={decodeURIComponent(project[1])} key={project[1]} /> : route === "/sessions" ? <Sessions /> : route === "/forwards" ? <Forwards /> : <Projects />}
@@ -69,5 +70,30 @@ function ForwardsStatus() {
     <a href={link("/forwards")} className="hover:text-foreground hover:underline">
       {count === 0 ? "No forwards" : proxy.running ? `${forwards} on 127.0.0.1:${proxy.port}` : <span className="text-warning">{forwards} · proxy stopped</span>}
     </a>
+  );
+}
+
+/** What's down, from orca status's checks, each with its fix, the lowest layer first; and what's plainly true, on request */
+function Down() {
+  const health = useHealth();
+  if (!health.data) return null;
+  const { problems, facts } = health.data;
+  return (
+    <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", problems.length ? "border-warning/50" : "hidden")} role={problems.length ? "status" : undefined}>
+      {problems.map((p, i) => (
+        <div key={i} className={cn("text-warning", i > 0 && "mt-2")}>
+          <p>{p.text}</p>
+          {p.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{p.fix}</p>}
+        </div>
+      ))}
+      <details className="mt-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">What orca status sees</summary>
+        <ul className="mt-2 space-y-0.5">
+          {facts.map((f, i) => (
+            <li key={i}>{f}</li>
+          ))}
+        </ul>
+      </details>
+    </div>
   );
 }

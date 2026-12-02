@@ -4,6 +4,8 @@ export class ApiFailure extends Error {
     message: string,
     readonly status: number,
     readonly fix?: string,
+    /** When orca's machinery failed rather than the request: what to try next, in order */
+    readonly recover?: string[],
   ) {
     super(message);
   }

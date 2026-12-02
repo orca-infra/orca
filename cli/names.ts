@@ -5,10 +5,6 @@ import { REPO } from "./release";
 export const containerName = (project: string) => `orca-${project}`;
 export const networkName = (project: string) => `orca-net-${project}`;
 /** The plain container orca fallback keeps when it has no Mac folders: per project, or per folder outside one */
-/** The projects an orca container or network name could be for (orca-net-<p> is a network, or the container of a project named net-<p>); none for other names */
-export const projectsNamed = (name: string): string[] =>
-  name === PROXY || name.startsWith("orca-fallback-") ? [] : ["orca-net-", "orca-"].filter((prefix) => name.startsWith(prefix)).map((prefix) => name.slice(prefix.length));
-
 export const fallbackName = (projectOrFolder: string) => `orca-fallback-${projectOrFolder.replace(/[^a-zA-Z0-9_.-]/g, "-")}`;
 
 export const PROXY = "orca-proxy";
@@ -46,3 +42,7 @@ export const label = (key: keyof typeof LABELS, value: string) => `${LABELS[key]
 
 /** The hostname a forward is served at, through the proxy */
 export const hostFor = (port: number, project: string) => `${port}.${project.toLowerCase().replace(/[^a-z0-9-]/g, "-")}.localhost`;
+
+/** The projects an orca container or network name could be for (orca-net-<p> is a network, or the container of a project named net-<p>); none for other names */
+export const projectsNamed = (name: string): string[] =>
+  name === PROXY || name.startsWith("orca-fallback-") ? [] : ["orca-net-", "orca-"].filter((prefix) => name.startsWith(prefix)).map((prefix) => name.slice(prefix.length));

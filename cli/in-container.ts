@@ -13,9 +13,6 @@ const script = (name: string, body: string, ...params: string[]): InContainer =>
 /** docker arguments that run one of these in a container */
 export const execIn = (container: string, c: InContainer) => ["exec", container, ...c.args];
 
-/** Whether a docker call runs something inside a container, so what it says comes from there */
-export const runsInside = (args: string[]) => args[0] === "exec";
-
 /** The output after its first line, or null when it didn't run (what's there is someone else's) */
 export function ranOutput(c: InContainer, stdout: string): string[] | null {
   const [first, ...rest] = stdout.split("\n").filter(Boolean);

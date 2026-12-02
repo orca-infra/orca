@@ -9,13 +9,12 @@ export const configFile = (ctx: Places) => join(ctx.orcaDir, "config.json");
 export const serveTokenFile = (ctx: Places) => join(ctx.orcaDir, "serve-token");
 /** What the interactive picker and questions log while they run */
 export const uiLogFile = (ctx: Places) => join(ctx.orcaDir, "logs", "ui.log");
-
-/** One folder per project: its record */
 /** orca's overall log, of what concerns more than one project (Docker itself, the proxy, images) */
 export const logFile = (ctx: Places) => join(ctx.orcaDir, "logs", "orca.log");
 /** A project's own log, of its container and network; it goes with the project's record */
 export const projectLogFile = (ctx: Places, project: string) => join(recordDir(ctx, project), "orca.log");
 
+/** One folder per project: its record */
 export const projectsDir = (ctx: Places) => join(ctx.orcaDir, "projects");
 export const recordDir = (ctx: Places, project: string) => join(projectsDir(ctx), project);
 /** What a project's home holds, as orca says it (so what deleting it takes) */

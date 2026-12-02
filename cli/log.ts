@@ -2,8 +2,8 @@
 // the project's own log when it concerns one project's container or network, else in the overall
 // log. Only events from the list below are written, and each says exactly what it records:
 // orca's own actions and Docker's answers, never what runs inside a container, its output, its
-// ports or their traffic. The only words from Docker kept are the first line of a failure, and
-// none from `exec`, which runs something inside a container.
+// ports or their traffic, and no words from Docker (its errors can repeat a container's command,
+// or a port): those are shown when they happen.
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Places } from "./context";
@@ -13,19 +13,32 @@ import { projectsNamed } from "./names";
 export type LogEvent =
   /** An orca command ran: its name only (its arguments may hold paths or URLs), and how it ended */
   | { kind: "command"; command: string; ended: "ok" | "failed" }
-  /** A docker call orca made that had to succeed: its subcommand, the orca container or network it's for, how it ended and how long it took */
-  | { kind: "docker"; sub: string; target: string | null; code: number; ms: number; said: string | null }
+  /** A docker call orca made that had to succeed: its subcommand, the orca container or network it's for, how it ended and how long it took. Never what Docker said: its errors can repeat what runs in a container, or a port */
+  | { kind: "docker"; sub: string; target: string | null; code: number; ms: number }
   /** A readiness check of a running container: whether Docker could run a command in it, and which of the folders it mounts weren't there */
   | { kind: "ready"; target: string; ran: boolean; missing: string[] }
-  /** What `orca status` found: numbers and states, as Docker and macOS report them */
-  | { kind: "health"; facts: Record<string, string | number | boolean | null> };
+  /** What status found: numbers and states, as Docker and macOS report them */
+  | {
+      kind: "health";
+      dockerAnswers: boolean;
+      desktop: string | null;
+      running: number;
+      memoryUsed: number;
+      memoryTotal: number | null;
+      openFiles: number | null;
+      openFilesMax: number | null;
+      couldntRun: number;
+      foldersMissing: number;
+      outOfMemory: number;
+      proxyDown: boolean;
+    };
 
 /** Each kind as one line; adding a kind means adding its line here */
 const LINES: { [K in LogEvent["kind"]]: (e: Extract<LogEvent, { kind: K }>) => string } = {
   command: (e) => `orca ${e.command} ${e.ended}`,
-  docker: (e) => `docker ${e.sub}${e.target ? ` ${e.target}` : ""} exit ${e.code} ${e.ms}ms${e.said ? `: ${e.said}` : ""}`,
+  docker: (e) => `docker ${e.sub}${e.target ? ` ${e.target}` : ""} exit ${e.code} ${e.ms}ms`,
   ready: (e) => `ready ${e.target}: ${!e.ran ? "docker couldn't run a command in it" : e.missing.length ? `missing ${e.missing.join(", ")}` : "ok"}`,
-  health: (e) => `health ${Object.entries(e.facts).map(([k, v]) => `${k}=${v}`).join(" ")}`,
+  health: ({ kind, ...facts }) => `${kind} ${Object.entries(facts).map(([k, v]) => `${k}=${v}`).join(" ")}`,
 };
 
 /** Each log is kept to two files of this size, the newest and the one before */
@@ -46,6 +59,3 @@ export const fileLog = (places: Places) => (e: LogEvent) => {
 
 /** The project a container or network is for, when it has a record; else none */
 const projectOf = (places: Places, name: string) => projectsNamed(name).find((p) => existsSync(recordDir(places, p))) ?? null;
-
-/** The first line of what Docker said, kept short */
-export const firstLine = (text: string) => text.trim().split("\n")[0].slice(0, 300);

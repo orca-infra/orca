@@ -1,7 +1,7 @@
 // What is plainly true right now about Docker, orca's containers, and the Mac's file sharing:
 // each fact is one call to something that already knows it (no scanning, no thresholds, no
 // guessing), gathered in one place for `orca status` and the dashboard.
-import { readiness } from "./terminals";
+import { readiness, type Readiness } from "./terminals";
 import { listContainers } from "./containers";
 import type { Mac, Places, Runtime } from "./context";
 import { mounts } from "./container-spec";
@@ -13,7 +13,7 @@ import { readFolder } from "./records";
 
 export type Health = {
   /** Whether Docker answers, and what it says it has */
-  engine: { answers: boolean; version: string | null; memory: number | null; cpus: number | null; running: number | null };
+  engine: { answers: boolean; version: string | null; memory: number | null; cpus: number | null };
   /** Docker Desktop's own state, as it says it (`docker desktop status`); null where there's no Docker Desktop, or it doesn't say */
   desktop: string | null;
   /** Memory each running container uses now, in bytes (`docker stats`) */
@@ -22,20 +22,22 @@ export type Health = {
   outOfMemory: string[];
   /** Whether there are forwards, which need the proxy, and whether it's running */
   proxy: { needed: boolean; running: boolean };
-  /** Each running project container: what it lacks for a terminal, or null (its folders from the Mac are there) */
-  sharing: { project: string; problem: string | null }[];
-  /** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted; null off macOS */
+  /** Each running project container: whether Docker can run a command in it, and which of its folders from the Mac aren't there */
+  sharing: { project: string; readiness: Readiness }[];
+  /** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted; null off macOS, or when not asked */
   openFiles: { process: string; count: number; max: number | null } | { unknown: string } | null;
 };
 
 /**
- * The processes Docker Desktop may serve the Mac's folders from, as far as known; the first
- * running one is counted. Unconfirmed: `orca status` says which it found.
+ * The process that serves the Mac's folders to Docker Desktop's VM, with its Apple Virtualization
+ * framework (seen on a Mac: it holds the shared files open). Another VM using the framework is
+ * another process of the same name, and then which is Docker's can't be told.
  */
-const SHARING_PROCESSES = ["com.apple.Virtualization.VirtualMachine", "com.docker.krun", "com.docker.virtualization"];
+const SHARING_PROCESS = "com.apple.Virtualization.VirtualMachine";
 
-export async function health(ctx: Runtime & Places & Mac): Promise<Health> {
-  const [engine, desktop, memory, containers, openFiles] = await Promise.all([dockerFacts(ctx), desktopState(ctx), memoryUse(ctx), listContainers(ctx).catch(() => []), filesOpen(ctx)]);
+/** The facts; the open-file count only when asked, since counting a process's many open files takes a while */
+export async function health(ctx: Runtime & Places & Mac, opts: { openFiles: boolean }): Promise<Health> {
+  const [engine, desktop, memory, containers, openFiles] = await Promise.all([dockerFacts(ctx), desktopState(ctx), memoryUse(ctx), listContainers(ctx).catch(() => []), opts.openFiles ? filesOpen(ctx) : null]);
   const projects = containers.filter((c) => c.labels[LABELS.project]);
   const sharing = await Promise.all(
     projects
@@ -43,7 +45,7 @@ export async function health(ctx: Runtime & Places & Mac): Promise<Health> {
       .map(async (c) => {
         const project = c.labels[LABELS.project];
         const folder = readFolder(ctx, project) ?? c.workspace ?? "";
-        return { project, problem: await readiness(ctx, c.name, mounts({ folder, home: homeDir(ctx, project) })) };
+        return { project, readiness: await readiness(ctx, c.name, mounts({ folder, home: homeDir(ctx, project) })) };
       }),
   );
   const proxy = { needed: allForwards(ctx).length > 0, running: containers.some((c) => c.name === PROXY && c.running) };
@@ -52,12 +54,12 @@ export async function health(ctx: Runtime & Places & Mac): Promise<Health> {
 
 async function dockerFacts(ctx: Runtime): Promise<Health["engine"]> {
   const r = await probe(ctx, ["info", "--format", "{{json .}}"]);
-  if (r.code !== 0) return { answers: false, version: null, memory: null, cpus: null, running: null };
+  if (r.code !== 0) return { answers: false, version: null, memory: null, cpus: null };
   try {
-    const i = JSON.parse(r.stdout) as { ServerVersion?: string; MemTotal?: number; NCPU?: number; ContainersRunning?: number };
-    return { answers: true, version: i.ServerVersion ?? null, memory: i.MemTotal ?? null, cpus: i.NCPU ?? null, running: i.ContainersRunning ?? null };
+    const i = JSON.parse(r.stdout) as { ServerVersion?: string; MemTotal?: number; NCPU?: number };
+    return { answers: true, version: i.ServerVersion ?? null, memory: i.MemTotal ?? null, cpus: i.NCPU ?? null };
   } catch {
-    return { answers: true, version: null, memory: null, cpus: null, running: null };
+    return { answers: true, version: null, memory: null, cpus: null };
   }
 }
 
@@ -89,16 +91,11 @@ export function bytes(text: string): number {
 
 async function filesOpen(ctx: Mac): Promise<Health["openFiles"]> {
   if (process.platform !== "darwin") return null;
-  for (const name of SHARING_PROCESSES) {
-    // By its program's path: macOS cuts process names to 16 characters
-    const pids = (await ctx.host(["pgrep", "-f", `(^|/)${name.replaceAll(".", "\\.")}( |$)`])).stdout.split("\n").map((l) => l.trim()).filter((l) => /^\d+$/.test(l));
-    if (pids.length === 0) continue;
-    if (pids.length > 1) return { unknown: `${pids.length} processes are ${name}, so which is Docker's can't be told` };
-    const pid = pids[0];
-    const [open, max] = await Promise.all([ctx.host(["sh", "-c", `lsof -p ${pid} 2>/dev/null | wc -l`]), ctx.host(["sysctl", "-n", "kern.maxfilesperproc"])]);
-    // lsof's first line is its header
-    const count = Math.max(0, Number(open.stdout.trim()) - 1);
-    return { process: name, count, max: max.code === 0 ? Number(max.stdout.trim()) || null : null };
-  }
-  return { unknown: `none of ${SHARING_PROCESSES.join(", ")} is running` };
+  // By its program's path: macOS cuts process names to 16 characters
+  const pids = (await ctx.host(["pgrep", "-f", `(^|/)${SHARING_PROCESS.replaceAll(".", "\\.")}( |$)`])).stdout.split("\n").map((l) => l.trim()).filter((l) => /^\d+$/.test(l));
+  if (pids.length === 0) return { unknown: `${SHARING_PROCESS} isn't running` };
+  if (pids.length > 1) return { unknown: `${pids.length} processes are ${SHARING_PROCESS}, so which is Docker's can't be told` };
+  // Its file descriptors (lsof's lines whose FD is a number), without looking up names
+  const [open, max] = await Promise.all([ctx.host(["sh", "-c", `lsof -n -P -p ${pids[0]} 2>/dev/null | awk '$4 ~ /^[0-9]/' | wc -l`]), ctx.host(["sysctl", "-n", "kern.maxfilesperproc"])]);
+  return { process: SHARING_PROCESS, count: Number(open.stdout.trim()) || 0, max: max.code === 0 ? Number(max.stdout.trim()) || null : null };
 }

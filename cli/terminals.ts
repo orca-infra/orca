@@ -46,8 +46,10 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
  * Whether a running container has what a terminal needs: Docker can run a command in it, and
  * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
  */
-export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: { source: string; target: string }[]) {
-  const problem = await readiness(ctx, container, mounted);
+export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: Mounted[]) {
+  const r = await readiness(ctx, container, mounted);
+  ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
+  const problem = notReady(ctx, r);
   if (problem)
     throw new OrcaError(
       `${container} isn't ready: ${problem}.`,
@@ -56,21 +58,25 @@ export async function checkReady(ctx: Runtime & Places, name: string, container:
     );
 }
 
-/** What a running container lacks for a terminal (Docker can't run a command in it, or a folder orca mounts isn't there); null when nothing */
-export async function readiness(ctx: Runtime & Places, container: string, mounted: { source: string; target: string }[]): Promise<string | null> {
+type Mounted = { source: string; target: string };
+/** Whether Docker could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
+export type Readiness = { ran: boolean; said: string | null; missing: Mounted[] };
+
+/** What a running container has for a terminal: whether Docker can run a command in it, and the folders orca mounts */
+export async function readiness(ctx: Runtime, container: string, mounted: Mounted[]): Promise<Readiness> {
   const check = IN_CONTAINER.ready(mounted.map((m) => m.target));
   const r = await probe(ctx, execIn(container, check));
   const lines = ranOutput(check, r.stdout);
-  const missing = mounted.filter((m) => lines?.includes(`missing ${m.target}`));
-  ctx.log({ kind: "ready", target: container, ran: Boolean(lines), missing: missing.map((m) => m.target) });
-  const problem =
-    !lines
-      ? `Docker couldn't run a command in it (${dockerSaid(r).split("\n")[0]})`
-      : missing.length
-        ? `${missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} there inside it`
-        : null;
-  return problem;
+  return { ran: Boolean(lines), said: lines ? null : dockerSaid(r).split("\n")[0], missing: mounted.filter((m) => lines?.includes(`missing ${m.target}`)) };
 }
+
+/** What a container lacks for a terminal, as a clause; null when nothing */
+export const notReady = (ctx: Places, r: Readiness): string | null =>
+  !r.ran
+    ? `Docker couldn't run a command in it (${r.said})`
+    : r.missing.length
+      ? `${r.missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${r.missing.length === 1 ? "isn't" : "aren't"} there inside it`
+      : null;
 
 /** The terminals open in a running container. */
 export const listTerminals = async (ctx: Runtime & Places, container: string) => (await activity(ctx, container)).terminals;

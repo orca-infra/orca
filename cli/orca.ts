@@ -140,13 +140,14 @@ async function main(all: string[]): Promise<number | Message> {
     return args[0];
   };
 
-  // Every command is logged by name, with how it ended (never its arguments)
+  // Every command is logged by name, with how it ended (never its arguments, nor a name that isn't a command)
+  let logged = command ?? "pick";
   try {
     const ended = await run();
-    ctx.log({ kind: "command", command: command ?? "pick", ended: "ok" });
+    ctx.log({ kind: "command", command: logged, ended: "ok" });
     return ended;
   } catch (e) {
-    ctx.log({ kind: "command", command: command ?? "pick", ended: "failed" });
+    ctx.log({ kind: "command", command: logged, ended: "failed" });
     throw e;
   }
 
@@ -215,6 +216,7 @@ async function main(all: string[]): Promise<number | Message> {
         if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca fallback [folder] -- <command>");
         return fallback(ctx, args[0] ?? ".", { kind: values.kind, image: values.image, command: inner });
       default:
+        logged = "unknown";
         throw new OrcaError(`There's no command "${command}".`, "See: orca --help");
     }
   }

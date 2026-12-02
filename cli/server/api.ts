@@ -5,7 +5,7 @@ import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError, stuck } from "../errors";
-import { report } from "../commands/status";
+import { healthEvent, report } from "../commands/status";
 import { recovery } from "../commands/recovery";
 import { tilde, type Context, type Message } from "../context";
 import { sharedState } from "../present";
@@ -37,10 +37,10 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
     health: async () => {
-      const r = await report(ctx);
+      const { health, report: r } = await report(ctx, { openFiles: false });
       // Logged when what's down changes, not at every look
       const now = r.problems.map((p) => p.text).join("\n");
-      if (now !== lastProblems) ctx.log({ kind: "health", facts: { problems: r.problems.length } });
+      if (now !== lastProblems) ctx.log(healthEvent(health));
       lastProblems = now;
       return r;
     },

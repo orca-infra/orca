@@ -13,7 +13,7 @@ import { projectsNamed } from "./names";
 export type LogEvent =
   /** An orca command ran: its name only (its arguments may hold paths or URLs), and how it ended */
   | { kind: "command"; command: string; ended: "ok" | "failed" }
-  /** A docker call orca made that had to succeed: its subcommand, the orca container or network it's for, how it ended and how long it took. Never what Docker said: its errors can repeat what runs in a container, or a port */
+  /** A docker call orca made that had to succeed, when it changed something or failed: its subcommand, the orca container or network it's for, how it ended and how long it took. Never what Docker said: its errors can repeat what runs in a container, or a port */
   | { kind: "docker"; sub: string; target: string | null; code: number; ms: number }
   /** A readiness check of a running container: whether Docker could run a command in it, and which of the folders it mounts weren't there */
   | { kind: "ready"; target: string; ran: boolean; missing: string[] }

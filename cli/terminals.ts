@@ -41,10 +41,6 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
   return { terminals, up: lines.includes("up") };
 }
 
-/**
- * Whether a running container has what a terminal needs: Docker can run a command in it, and
- * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
- */
 type Mounted = { source: string; target: string };
 /** Whether Docker could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
 export type Readiness = { ran: boolean; said: string | null; missing: Mounted[] };

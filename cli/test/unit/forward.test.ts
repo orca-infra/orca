@@ -156,8 +156,8 @@ test("list shows forwards and whether the proxy is running", async () => {
   await told(t, forward(t.ctx, { project: "app", add: 3000 }));
   t.lines.length = 0;
   await list(t.ctx, {});
-  expect(t.output()).toMatch(/Forwards .*127\.0\.0\.1:7320.*running/);
-  expect(t.output()).toContain("http://3000.app.localhost:7320 → app:3000");
+  expect(t.output()).toContain("Proxy: 127.0.0.1:7320, running");
+  expect(t.output()).toMatch(/^http:\/\/3000\.app\.localhost:7320 +app:3000$/m);
 });
 
 test("deleting a project removes its network", async () => {
@@ -284,7 +284,7 @@ test("listing shows every address, and list shows the extra ports", async () => 
   t.lines.length = 0;
   await list(t.ctx, {});
   expect(t.output()).toContain("127.0.0.1:7320, :443");
-  expect(t.output()).toContain("  https://dev.myapp.com → app:3000");
+  expect(t.output()).toMatch(/^https:\/\/dev\.myapp\.com +app:3000$/m);
 });
 
 test("a proxy from before extra addresses is made again, with the certificate folder", async () => {

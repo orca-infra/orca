@@ -206,7 +206,7 @@ forwards() {
 
   step "list shows the forward"
   "$ORCA" list | tee out.txt
-  grep -q "http://3000.demo.localhost:7320 → demo:3000" out.txt || fail "list should show the forward"
+  grep -Eq "^http://3000.demo.localhost:7320 +demo:3000$" out.txt || fail "list should show the forward"
 
   step "removing the last forward stops the proxy"
   "$ORCA" forward --remove 3000 --project demo

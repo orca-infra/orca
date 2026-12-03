@@ -4,11 +4,12 @@ import { built, ensureImage, type Image, inspectImage, makeCurrent, publishedTag
 import { loadProjects, type Project } from "../projects";
 
 import { start } from "./start";
+import { style, table, type Cell } from "../style";
 import { CURRENT_IMAGE, PREVIOUS_IMAGE, REGISTRY_IMAGE } from "../names";
 
 const SHOWN = 10;
 
-/** The current image, the previous one, the published ones, and which projects are on each. */
+/** The current image, the previous one, which image each project is on, and the published ones: tables, the usual case minimal and what differs in yellow */
 export async function imageLs(ctx: Context): Promise<void> {
   const [current, previous, projects, published] = await Promise.all([
     inspectImage(ctx, CURRENT_IMAGE),
@@ -16,29 +17,44 @@ export async function imageLs(ctx: Context): Promise<void> {
     loadProjects(ctx),
     publishedTags(ctx),
   ]);
+  const paint = style(ctx.color);
   const on = (image: Image | null) => (image ? projects.filter((p) => p.container?.image === image.id).map((p) => p.name) : []);
-  const usedBy = (names: string[]) => (names.length ? `; used by ${names.join(", ")}` : "");
+  const users = (image: Image | null) => on(image).join(", ") || "-";
 
-  ctx.say(current ? `Current: built ${built(current)}${usedBy(on(current))}. New containers are made from it.` : "Current: none yet. Get it: orca update");
-  ctx.say(previous ? `Previous: built ${built(previous)}${usedBy(on(previous))}. Go back to it: orca image use previous` : "Previous: none yet (one is kept whenever the current image is replaced).");
+  for (const l of table(ctx.color, ["IMAGE", "BUILT", "USED BY"], [
+    ["current", current ? built(current) : { text: "none yet (get it: orca update)", format: "yellow" }, current ? users(current) : ""],
+    ["previous", previous ? built(previous) : "-", previous ? users(previous) : "-"],
+  ]))
+    ctx.say(l);
 
-  // Containers on an image that's neither, e.g. made before the last two changes
-  const known = new Set([current?.id, previous?.id]);
-  const others = projects.filter((p) => p.container && !known.has(p.container.image));
-  for (const p of others) ctx.say(`${p.name}: on another image, built ${built(await inspectImage(ctx, p.container!.image))}`);
+  // Each project's container: on the current image (the usual) or, with its date, on another
+  const made = projects.filter((p) => p.container);
+  if (made.length) {
+    ctx.say();
+    const rows: Cell[][] = [];
+    for (const p of made) {
+      const id = p.container!.image;
+      if (id === current?.id) rows.push([p.name, "current", "-"]);
+      else if (id === previous?.id) rows.push([p.name, { text: "previous", format: "yellow" }, built(previous)]);
+      else rows.push([p.name, { text: "older", format: "yellow" }, built(await inspectImage(ctx, id))]);
+    }
+    for (const l of table(ctx.color, ["PROJECT", "IMAGE", "BUILT"], rows)) ctx.say(l);
+  }
 
   ctx.say();
   if (!published) {
     ctx.warn({ text: `Published: couldn't be read from ${REGISTRY_IMAGE} (offline?).` });
     return;
   }
-  ctx.say("Published, newest first. Switch to one: orca image use <name>; or for one project: orca start --fresh --image <name>");
+  const rows: Cell[][] = [];
   for (const tag of published.slice(0, SHOWN)) {
     const here = await inspectImage(ctx, `${REGISTRY_IMAGE}:${tag}`);
-    const note = here?.id === current?.id ? "current" : here?.id === previous?.id ? "previous" : here ? "on this Mac" : "";
-    ctx.say(`  ${tag}${note ? `  ${note}` : ""}`);
+    rows.push([tag, here?.id === current?.id ? { text: "current", format: "green" } : here?.id === previous?.id ? "previous" : here ? "pulled" : "-"]);
   }
-  if (published.length > SHOWN) ctx.say(`  and ${published.length - SHOWN} older`);
+  for (const l of table(ctx.color, ["PUBLISHED", "ON THIS MAC"], rows)) ctx.say(l);
+  if (published.length > SHOWN) ctx.say(paint("dim", `and ${published.length - SHOWN} older`));
+  ctx.say();
+  ctx.say(`Switch: orca image use <published|previous>; one project: orca start --fresh --image <published>`);
 }
 
 /**

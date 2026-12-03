@@ -5,7 +5,7 @@ What people using Orca should know, newest first: anything they have to do (mark
 ## 2026-12-03
 
 - `orca doctor`'s fix for file sharing's open files runs as root (`--user root`): it failed with "Permission denied" before.
-- On a terminal, the command line's output is in color: ✓ green, ! yellow, ✗ red, what wasn't checked dimmed, fixes in cyan, running projects green. It's plain with `--no-color`, `NO_COLOR` or `TERM=dumb`, when piped, and for `--json`. Status lines are terser too ("4 GB / 15.6 GB").
+- On a terminal, the command line's output is in color: ✓ green, ! yellow, ✗ red, what wasn't checked dimmed, fixes in cyan, running projects green. It's plain with `--no-color`, `NO_COLOR` or `TERM=dumb`, when piped, and for `--json`. Status lines are terser too ("4 GB / 15.6 GB"), and lists are tables with a header row: `orca list`, `orca status`, `orca image ls` (which image each project is on, older ones marked) and `orca self ls`.
 
 ## 2026-12-02
 

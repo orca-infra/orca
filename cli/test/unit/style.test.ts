@@ -6,7 +6,7 @@ import { tell, tellWarning } from "../../context";
 import { lines, type Outcome } from "../../commands/doctor";
 import { status } from "../../commands/status";
 import { settings } from "../../commands/settings";
-import { colorFor, style } from "../../style";
+import { colorFor, style, table } from "../../style";
 import { fakeContext } from "../support/fake";
 
 const ESC = "\x1b[";
@@ -71,4 +71,10 @@ test("orca status colors a running project green only with color on; a command's
     expect(t.output().includes(`${ESC}32m`)).toBe(color);
     expect((await settings(t.ctx, "app", {})).text).not.toContain(ESC);
   }
+});
+
+test("a table: header in capitals, columns aligned on the text with color aside, no trailing spaces", () => {
+  const rows = [["app", { text: "older", format: "yellow" as const }, "2026-10-31"], ["web", "current", ""]];
+  expect(table(false, ["PROJECT", "IMAGE", "BUILT"], rows)).toEqual(["PROJECT  IMAGE    BUILT", "app      older    2026-10-31", "web      current"]);
+  expect(table(true, ["PROJECT", "IMAGE", "BUILT"], rows)[1]).toBe(`app      ${ESC}33molder  ${ESC}39m  2026-10-31`);
 });

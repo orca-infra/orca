@@ -101,10 +101,12 @@ test("open files at macOS's maximum fail, the one limit judged, and what's above
   expect(by(unknown, "file-sharing:folders")).toEqual(["pass"]);
 });
 
-test("the proxy down with forwards fails; a process out of memory is to look at", async () => {
-  const o = await run({ proxy: { needed: true, running: false }, boxes: [{ project: "a", oom: true }] });
+test("the proxy down with forwards fails; a process killed for lack of memory is to look at, running or stopped", async () => {
+  const o = await run({ proxy: { needed: true, running: false }, boxes: [{ project: "a", oom: true }, { project: "b", running: false, oom: true }] });
+  const more = (p: string) => `Give it more: orca settings ${p} --memory <amount>; if Docker as a whole ran short, give Docker Desktop more memory (Settings, Resources)`;
   expect(findings(o)).toEqual([
-    { text: "a's memory: a process in its container ran out of memory in its last run.", fix: "Give it more: orca settings a --memory <amount>" },
+    { text: "a's memory: Linux killed a process in its container for lack of memory since the container started (its own memory limit, or Docker's memory as a whole).", fix: more("a") },
+    { text: "b's memory: Linux killed a process in its container for lack of memory during its last run (its own memory limit, or Docker's memory as a whole).", fix: more("b") },
     { text: "Forwards proxy: it isn't running, so no forward answers.", fix: "Start it: docker start orca-proxy" },
   ]);
 });

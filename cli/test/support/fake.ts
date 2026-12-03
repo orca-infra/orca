@@ -18,7 +18,7 @@ export type FakeContainer = {
   terminals?: string[];
   /** Marked by orca up (the mark is emptied on every start) */
   up?: boolean;
-  /** Docker's flag that a process in it ran out of memory */
+  /** Docker's flag that a process in it was killed for lack of memory since it last started */
   oomKilled?: boolean;
   /** Its resources: memory in bytes, CPUs (8 GB and 4 unless set) */
   memory?: number;

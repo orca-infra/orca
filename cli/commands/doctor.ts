@@ -124,7 +124,15 @@ export const CHECKS: Check[] = [
       const ran = containers.filter((c: ProjectContainer) => c.container.oomKilled && inScope(scope, c.project));
       return [
         { status: "pass", text: `Docker's containers (orca's and any others): ${memory.length} running, using ${formatMemory(used)}${total ? ` of ${formatMemory(total)}` : ""}`, observed: { value: used, unit: "bytes" } },
-        ...ran.map((c): Finding => ({ status: "warn", project: c.project, about: `${c.project}'s memory`, text: "a process in its container ran out of memory in its last run", fix: `Give it more: orca settings ${c.project} --memory <amount>` })),
+        // Docker's flag: a process in the container was killed for lack of memory since the container last started.
+        // The kernel counts kills by any OOM killer, so the cause is the container's own limit or Docker's memory as a whole.
+        ...ran.map((c): Finding => ({
+          status: "warn",
+          project: c.project,
+          about: `${c.project}'s memory`,
+          text: `Linux killed a process in its container for lack of memory ${c.container.running ? "since the container started" : "during its last run"} (its own memory limit, or Docker's memory as a whole)`,
+          fix: `Give it more: orca settings ${c.project} --memory <amount>; if Docker as a whole ran short, give Docker Desktop more memory (Settings, Resources)`,
+        })),
       ];
     },
   },

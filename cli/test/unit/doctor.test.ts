@@ -47,8 +47,8 @@ test("every check is named component:measurement, once, and needs only checks li
 test("all well: each check passes, on a line of its own with its mark", async () => {
   const o = await run({});
   expect(o.filter((x) => x.status !== "pass")).toEqual([]);
-  expect(lines(o)).toContain("✓ Folders from this Mac: there in all 2 running that could be asked");
-  expect(lines(o)).toContain("✓ File sharing's open files: 900 open (p), 0% of the 245,760 macOS allows a process");
+  expect(lines(o)).toContain("✓ Folders from this Mac: present in 2/2 running containers");
+  expect(lines(o)).toContain("✓ File sharing: 900 open files (p), 0% of 245,760 max per process");
   expect(lines(o)).toContain("✓ a's container: ready for terminals");
 });
 
@@ -124,7 +124,7 @@ test("--json: the IETF draft's vocabulary, a status and checks keyed component:m
   const o = await run({ boxes: [{ project: "a", missing: ["/workspace"] }, { project: "b" }] });
   const j = healthJson(o);
   expect(j.status).toBe("fail");
-  expect(j.checks["docker:engine"]).toEqual([{ status: "pass", output: "27.0.0, 16 GB and 10 CPUs in all" }]);
+  expect(j.checks["docker:engine"]).toEqual([{ status: "pass", output: "27.0.0, 16 GB, 10 CPUs" }]);
   expect(j.checks["container:ready"][0]).toEqual({ componentId: "a", status: "fail", output: expect.stringMatching(/^isn't ready: .*\norca stop a/) });
   expect(j.checks["file-sharing:open-files"]).toEqual([{ status: "pass", output: expect.any(String), observedValue: 900, observedUnit: "files" }]);
   // What wasn't checked is left out

@@ -25,6 +25,6 @@ export async function status(ctx: Context): Promise<number> {
   if (forwards.length) for (const line of forwardLines(ctx, forwards, proxy)) ctx.say(line);
   else ctx.say(`Forwards: none (the proxy is ${proxy.running ? "running" : "stopped"})`);
   const sum = [...used.values()].reduce((a, b) => a + b, 0);
-  ctx.say(`Memory: orca's ${running.length} running container${running.length === 1 ? "" : "s"} use${running.length === 1 ? "s" : ""} ${formatMemory(sum)}${total ? ` of the ${formatMemory(total.memory)} Docker has in all` : ""}`);
+  ctx.say(`Memory: orca's ${running.length} running container${running.length === 1 ? "" : "s"} use${running.length === 1 ? "s" : ""} ${formatMemory(sum)}${total ? ` / ${formatMemory(total.memory)}` : ""}`);
   return 0;
 }

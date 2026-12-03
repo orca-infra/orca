@@ -237,7 +237,7 @@ test("doctor gives each check with its fix; a failure of orca's machinery comes 
   const doctor = await t.call("GET", "/api/doctor");
   expect(doctor.body.status).toBe("fail");
   expect(doctor.body.checks).toContainEqual({ about: "app's container", status: "fail", text: expect.stringContaining("isn't ready"), fix: expect.stringContaining("orca stop app") });
-  expect(doctor.body.checks).toContainEqual({ about: "Folders from this Mac", status: "pass", text: "missing in 1 of 1 running" });
+  expect(doctor.body.checks).toContainEqual({ about: "Folders from this Mac", status: "pass", text: "missing in 1/1 running containers" });
 
   t.state.failing = ["stop orca-app"];
   const failed = await t.call("POST", "/api/projects/app/stop", {});

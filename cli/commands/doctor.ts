@@ -68,18 +68,18 @@ export const CHECKS: Check[] = [
     run: async (f) => {
       const e = await f.engine();
       if (!e.answers) return [{ status: "fail", text: "it isn't answering", fix: RESTART_DOCKER }];
-      return [{ status: "pass", text: `${e.version ?? "answering"}${e.memory ? `, ${formatMemory(e.memory)} and ${e.cpus} CPUs in all` : ""}` }];
+      return [{ status: "pass", text: `${e.version ?? "answering"}${e.memory ? `, ${formatMemory(e.memory)}, ${e.cpus} CPUs` : ""}` }];
     },
   },
   {
     // The only limit judged: as many open files as macOS allows the process is all it can have
     name: "file-sharing:open-files",
-    label: "File sharing's open files",
+    label: "File sharing",
     needs: ["docker-desktop:status"],
     run: async (f) => {
       const files = await f.openFiles();
       if (!files) return [];
-      if (!("count" in files)) return [{ status: "warn", text: `they can't be counted (${files.unknown})`, fix: `If folders go missing in containers: ${FREE_FILES}` }];
+      if (!("count" in files)) return [{ status: "warn", text: `open files can't be counted (${files.unknown})`, fix: `If folders go missing in containers: ${FREE_FILES}` }];
       const observed = { value: files.count, unit: "files" };
       return [atLimit(files) ? { status: "fail", text: openFiles(files), fix: FREE_FILES, observed } : { status: "pass", text: openFiles(files), observed }];
     },
@@ -92,10 +92,11 @@ export const CHECKS: Check[] = [
     run: async (f) => {
       const running = (await f.containers()).filter((c) => c.container.running);
       const ready = await Promise.all(running.map(async (c) => ({ project: c.project, r: await f.readiness(c) })));
+      const asked = ready.filter(({ r }) => r.ran).length;
       const missing = ready.filter(({ r }) => r.ran && r.missing.length);
       if (running.length > 1 && missing.length === running.length)
         return [{ status: "fail", text: `no running container has its folders (${missing.map((m) => m.project).join(", ")})`, fix: FREE_FILES }];
-      return [{ status: "pass", text: running.length === 0 ? "no project running" : missing.length === 0 ? `there in all ${running.length} running that could be asked` : `missing in ${missing.length} of ${running.length} running` }];
+      return [{ status: "pass", text: running.length === 0 ? "no project running" : `${missing.length === 0 ? `present in ${asked}/${running.length}` : `missing in ${missing.length}/${running.length}`} running containers${asked < running.length ? `, ${running.length - asked} not answering` : ""}` }];
     },
   },
   {
@@ -123,7 +124,7 @@ export const CHECKS: Check[] = [
       const total = e.memory ?? 0;
       const ran = containers.filter((c: ProjectContainer) => c.container.oomKilled && inScope(scope, c.project));
       return [
-        { status: "pass", text: `Docker's containers (orca's and any others): ${memory.length} running, using ${formatMemory(used)}${total ? ` of ${formatMemory(total)}` : ""}`, observed: { value: used, unit: "bytes" } },
+        { status: "pass", text: `${memory.length} running container${memory.length === 1 ? "" : "s"} (orca's and any others) use${memory.length === 1 ? "s" : ""} ${formatMemory(used)}${total ? ` / ${formatMemory(total)}` : ""}`, observed: { value: used, unit: "bytes" } },
         // Docker's flag: a process in the container was killed for lack of memory since the container last started.
         // The kernel counts kills by any OOM killer, so the cause is the container's own limit or Docker's memory as a whole.
         ...ran.map((c): Finding => ({
@@ -225,9 +226,9 @@ type Counted = Extract<OpenFiles, { count: number }>;
 const n = (x: number) => x.toLocaleString("en-US");
 const atLimit = (f: Counted) => f.max !== null && f.count >= f.max;
 
-/** File sharing's open files as a clause: how many, of macOS's maximum */
+/** File sharing's open files: how many, of macOS's maximum per process */
 const openFiles = (f: Counted) =>
-  `${n(f.count)} open (${f.process})${f.max ? `, ${Math.round((100 * f.count) / f.max)}% of the ${n(f.max)} macOS allows a process${atLimit(f) ? ": at the limit, so it can't open any more" : ""}` : ""}`;
+  `${n(f.count)} open files (${f.process})${f.max ? `, ${Math.round((100 * f.count) / f.max)}% of ${n(f.max)} max per process${atLimit(f) ? ": at the limit, it can't open more" : ""}` : ""}`;
 
 /** What a container lacks for a terminal, as a clause; null when nothing */
 export const notReady = (ctx: Places, r: Readiness): string | null =>

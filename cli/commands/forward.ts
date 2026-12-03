@@ -1,6 +1,7 @@
 import { readConfig } from "../config";
 import { OrcaError } from "../errors";
-import { tilde, type Context, type Message } from "../context";
+import { tilde, type Context } from "../context";
+import type { Outcome } from "../shared/kinds";
 import { syncProxy, trustCommand } from "../proxy";
 import { containerName } from "../names";
 import { caFile } from "../state";
@@ -12,7 +13,7 @@ import { type Address, allForwards, type Forward, innerPort, parseAddress, point
 export type ForwardOptions = { project: string; add?: number; url?: string; remove?: number | string };
 
 /** Adds, removes or lists a project's forwards, then brings the proxy in line. */
-export async function forward(ctx: Context, opts: ForwardOptions): Promise<Message> {
+export async function forward(ctx: Context, opts: ForwardOptions): Promise<Outcome> {
   const names = recordNames(ctx);
   if (!names.includes(opts.project))
     throw new OrcaError(`There's no project named "${opts.project}".`, `Projects: ${names.join(", ") || "none yet"}`);
@@ -21,15 +22,15 @@ export async function forward(ctx: Context, opts: ForwardOptions): Promise<Messa
     throw new OrcaError(`"${port}" isn't a port: use a number from 1 to 65535.`);
   if (opts.url !== undefined && opts.add === undefined) throw new OrcaError("Give the port the URL goes to.", `orca forward <port> --url ${opts.url}`);
 
-  const current = readForwards(ctx, opts.project);
-  const line = (url: string, p: number) => `${url} → ${opts.project}:${p}`;
+  const project = opts.project;
+  const current = readForwards(ctx, project);
 
   if (opts.add !== undefined) {
     const add = opts.add;
     const existing = current.find((f) => f.port === add);
     const address = opts.url === undefined ? null : checkAddress(ctx, opts.project, add, parseAddress(opts.url));
     if (existing && (!address || address.url === urlFor(ctx, add, opts.project) || existing.urls.includes(address.url))) {
-      return { text: `Already forwarded: ${line(address?.url ?? urlFor(ctx, add, opts.project), add)}` };
+      return { kind: "already-forwarded", project, port: add, url: address?.url ?? urlFor(ctx, add, project) };
     }
     const next = existing
       ? current.map((f) => (f.port === add ? { ...f, urls: [...f.urls, address!.url] } : f))
@@ -37,31 +38,28 @@ export async function forward(ctx: Context, opts: ForwardOptions): Promise<Messa
     await change(ctx, opts.project, current, next);
     if (address) await advise(ctx, address);
     const container = (await listContainers(ctx)).find((c) => c.name === containerName(opts.project));
-    if (!container?.running) ctx.warn({ text: `${opts.project} isn't running; the address works once it is.`, fix: "orca start" });
-    const at = [...(existing ? [] : [urlFor(ctx, add, opts.project)]), ...(address ? [`${address.url} (paths go through as they are)`] : [])];
-    return { text: `Forwarded ${opts.project}:${add} at ${at.join(" and ")}` };
+    if (!container?.running) ctx.warn({ kind: "forward-not-running", project });
+    return { kind: "forwarded", project, port: add, url: existing ? null : urlFor(ctx, add, project), extra: address?.url ?? null };
   }
 
   if (typeof opts.remove === "string") {
     const url = parseAddress(opts.remove).url;
     const f = current.find((x) => x.urls.includes(url));
-    if (!f) return { text: `${opts.project} has no forward at ${url}.` };
+    if (!f) return { kind: "no-forward-at", project, url };
     await change(ctx, opts.project, current, current.map((x) => (x === f ? { ...x, urls: x.urls.filter((u) => u !== url) } : x)));
-    return { text: `Removed ${url}; port ${f.port} is still forwarded at ${urlFor(ctx, f.port, opts.project)}` };
+    return { kind: "url-removed", project, url, port: f.port, still: urlFor(ctx, f.port, project) };
   }
 
   if (opts.remove !== undefined) {
     const f = current.find((x) => x.port === opts.remove);
-    if (!f) return { text: `${opts.project} has no forward for port ${opts.remove}.` };
-    await change(ctx, opts.project, current, current.filter((x) => x !== f));
-    const none = allForwards(ctx).length === 0 ? " There are no forwards left, so the proxy is stopped." : "";
-    return { text: `Removed ${[urlFor(ctx, f.port, opts.project), ...f.urls].join(", ")}.${none}` };
+    if (!f) return { kind: "no-forward-for", project, port: opts.remove };
+    await change(ctx, project, current, current.filter((x) => x !== f));
+    return { kind: "forward-removed", project, port: f.port, urls: [urlFor(ctx, f.port, project), ...f.urls], proxyStopped: allForwards(ctx).length === 0 };
   }
 
-  if (current.length === 0) return { text: `${opts.project} has no forwards.`, fix: "Add one: orca forward <port>" };
   for (const u of current.flatMap((f) => f.urls)) await advise(ctx, parseAddress(u), { trust: false });
   // The list is the outcome
-  return { text: current.flatMap((f) => [line(urlFor(ctx, f.port, opts.project), f.port), ...f.urls.map((u) => line(u, f.port))]).join("\n") };
+  return { kind: "forwards", project, forwards: current.map((f) => ({ port: f.port, url: urlFor(ctx, f.port, project), urls: f.urls })) };
 }
 
 /** Records the change and brings the proxy in line; if the proxy can't take it, puts things back as they were. */
@@ -98,7 +96,7 @@ function checkAddress(ctx: Context, project: string, port: number, a: Address): 
 /** What still has to be done outside orca for an address to open: pointing its name here, trusting its certificate. */
 async function advise(ctx: Context, a: Address, opts: { trust: boolean } = { trust: true }) {
   if (!(await pointsHere(ctx, a.host))) {
-    ctx.warn({ text: `${a.host} doesn't point at this Mac, so ${a.url} won't open here yet.`, fix: `Point it here, e.g. with this line in /etc/hosts: 127.0.0.1 ${a.host}` });
+    ctx.warn({ kind: "host-elsewhere", host: a.host, url: a.url });
   }
   if (a.https && opts.trust) {
     const command = trustCommand(ctx);

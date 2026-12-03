@@ -3,9 +3,9 @@ import { loadProjects } from "../projects";
 import { activities } from "../terminals";
 import { proxyState } from "../proxy";
 import { allForwards } from "../forwards";
-import { dockerTotal, formatMemory, memoryUsed } from "../box-settings";
+import { dockerTotal, memoryUsed } from "../box-settings";
 import { bytes } from "../health";
-import { forwardLines, NO_PROJECTS, projectLines } from "./list";
+import { statusLines } from "../ui/words";
 
 /** orca status: what orca has running: each project's state, its forwards and the proxy, and the memory orca's containers use of Docker's. Whether it all works is orca doctor's */
 export async function status(ctx: Context): Promise<number> {
@@ -17,14 +17,6 @@ export async function status(ctx: Context): Promise<number> {
     dockerTotal(ctx),
     Promise.all(running.map(async (p) => [p.name, bytes((await memoryUsed(ctx, p.container!.name)) ?? "")] as const)).then((all) => new Map(all)),
   ]);
-  const memory = { header: "MEMORY", cell: (p: { name: string }) => (used.get(p.name) ? formatMemory(used.get(p.name)!) : "-") };
-  if (projects.length === 0) ctx.say(NO_PROJECTS);
-  else for (const line of projectLines(ctx, projects, live, [memory])) ctx.say(line);
-  ctx.say();
-  const forwards = allForwards(ctx);
-  if (forwards.length) for (const line of forwardLines(ctx, forwards, proxy)) ctx.say(line);
-  else ctx.say(`Forwards: none (the proxy is ${proxy.running ? "running" : "stopped"})`);
-  const sum = [...used.values()].reduce((a, b) => a + b, 0);
-  ctx.say(`Memory: orca's ${running.length} running container${running.length === 1 ? "" : "s"} use${running.length === 1 ? "s" : ""} ${formatMemory(sum)}${total ? ` / ${formatMemory(total.memory)}` : ""}`);
+  for (const line of statusLines(ctx, { projects, live, used, forwards: allForwards(ctx), proxy, total: total?.memory ?? null })) ctx.say(line);
   return 0;
 }

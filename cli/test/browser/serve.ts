@@ -2,6 +2,7 @@
 // browser tests: bun cli/test/browser/serve.ts <port>. Prints its link, with the token.
 import { serve } from "../../server/serve";
 import { world } from "../support/world";
+import { tellWarning } from "../../ui/words";
 
 const ago = (minutes: number) => Date.now() - minutes * 60_000;
 export const PROJECTS = world(
@@ -18,7 +19,8 @@ export const PROJECTS = world(
       ],
     },
     { name: "demo", container: "running", terminals: [["1", "sleep"]] },
-    { name: "idle", container: "running" },
+    // Linux killed a process in it for lack of memory
+    { name: "idle", container: "running", oom: true },
     { name: "old", container: "running", old: true, outdated: true },
     { name: "stopped", container: "stopped" },
     // A long name, as real ones are, with a forward that can't open while it's stopped
@@ -35,5 +37,5 @@ export const PROJECTS = world(
   { servePort: Number(process.argv[2]) },
 );
 PROJECTS.ctx.say = (line = "") => console.log(line);
-PROJECTS.ctx.warn = (m) => console.log(m.text);
+PROJECTS.ctx.warn = (w) => tellWarning({ say: (l = "") => console.log(l) }, w);
 await serve(PROJECTS.ctx, { open: false });

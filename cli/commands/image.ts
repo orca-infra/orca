@@ -43,7 +43,7 @@ export async function imageLs(ctx: Context): Promise<void> {
 
   ctx.say();
   if (!published) {
-    ctx.warn({ text: `Published: couldn't be read from ${REGISTRY_IMAGE} (offline?).` });
+    ctx.warn({ kind: "published-unread", from: REGISTRY_IMAGE });
     return;
   }
   const rows: Cell[][] = [];
@@ -88,6 +88,6 @@ async function remake(ctx: Context, p: Project) {
   try {
     await start(ctx, p.folder!, { fresh: true, makeOnly: true });
   } catch (e) {
-    ctx.warn({ text: `${p.name} wasn't remade: ${e instanceof Error ? e.message : String(e)}`, fix: e instanceof OrcaError ? e.fix : undefined });
+    ctx.warn({ kind: "not-remade", project: p.name, error: e instanceof Error ? e.message : String(e), ...(e instanceof OrcaError && e.fix ? { fix: e.fix } : {}) });
   }
 }

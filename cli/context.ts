@@ -1,5 +1,21 @@
-import type { MessageView } from "./shared/views";
-import { colorFor, style } from "./style";
+import type { Warning } from "./shared/kinds";
+
+/**
+ * What only the command line warns of: from commands the dashboard never runs (orca image,
+ * orca self, orca serve, and a terminal in a container from before terminals, which orca up
+ * refuses). Worded only there (ui/words.ts); the dashboard is sent only shared Warnings.
+ */
+export type CliWarning =
+  | { kind: "container-without-terminals"; project: string }
+  /** What's published couldn't be read, from where */
+  | { kind: "published-unread"; from: string }
+  /** orca image use couldn't remake a project's container: the failure's own words */
+  | { kind: "not-remade"; project: string; error: string; fix?: string }
+  | { kind: "no-browser" };
+const CLI_ONLY: Record<CliWarning["kind"], true> = { "container-without-terminals": true, "published-unread": true, "not-remade": true, "no-browser": true };
+/** Whether a warning is one only the command line gives */
+export const cliOnly = (w: Warning | CliWarning): w is CliWarning => w.kind in CLI_ONLY;
+import { colorFor } from "./style";
 import { createServer } from "node:net";
 import { OrcaError } from "./errors";
 import { lookup } from "node:dns/promises";
@@ -30,22 +46,16 @@ export type Places = {
 };
 
 /**
- * Something orca tells the user: plain text (never markup; it may span lines), and the command
- * that fixes it, if any. The same shape as an error (OrcaError), and as the dashboard's contract
- * sends it. Each place lays it out its own way.
- */
-export type Message = MessageView;
-
-/**
  * The person at the terminal: what orca tells them, and asking them. A command's outcome isn't
- * said: the command returns it, and whoever ran it shows it (the entry point prints it; the
- * dashboard's server sends it), so every command that changes something has one.
+ * said: the command returns it, a fact (shared/kinds.ts), and whoever ran it words it (the entry
+ * point prints it; the dashboard's server sends it, and the page words it), so every command
+ * that changes something has one.
  */
 export type Console = {
   /** Context for whoever is at this terminal, as the command goes (none: a blank line); the dashboard doesn't show it */
   say: (line?: string) => void;
-  /** Something the user should know even though it worked; the command line and the dashboard both show it */
-  warn: (m: Message) => void;
+  /** Something the user should know even though it worked, as a fact; the command line words it, and the dashboard too when it's a shared Warning */
+  warn: (w: Warning | CliWarning) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */
@@ -80,7 +90,10 @@ export function realContext(): Context {
     orcaDir,
     home,
     say: (line = "") => console.log(line),
-    warn: (m) => tellWarning({ say: (l = "") => console.log(l), color: colorFor(process.stdout) }, m),
+    // Set by the entry point, which has the command line's words (ui/words.ts)
+    warn: () => {
+      throw new Error("Warnings are shown by the entry point's context.");
+    },
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,
@@ -120,12 +133,3 @@ export function realContext(): Context {
 export function tilde(ctx: Places, path: string): string {
   return path === ctx.home || path.startsWith(ctx.home + "/") ? "~" + path.slice(ctx.home.length) : path;
 }
-
-/** A message as the command line shows it: its text, then its fix, indented (in cyan, with color) */
-export function tell(ctx: Pick<Console, "say"> & Partial<Pick<Console, "color">>, m: Message, mark = "") {
-  ctx.say(`${mark}${m.text}`);
-  if (m.fix) ctx.say(`  ${style(Boolean(ctx.color))("cyan", m.fix)}`);
-}
-
-/** A warning as the command line shows it: marked (in yellow, with color), so it reads as one there as on the dashboard */
-export const tellWarning = (ctx: Pick<Console, "say"> & Partial<Pick<Console, "color">>, m: Message) => tell(ctx, m, `${style(Boolean(ctx.color))("yellow", "!")} `);

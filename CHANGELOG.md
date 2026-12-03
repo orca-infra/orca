@@ -5,6 +5,8 @@ What people using Orca should know, newest first: anything they have to do (mark
 ## 2026-12-03
 
 - `orca doctor`'s fix for file sharing's open files runs as root (`--user root`): it failed with "Permission denied" before.
+- The dashboard shows what's wrong where you're looking: at the top of every page, only what's down under every project (Docker, Docker Desktop, the forwards proxy); a project's own problems (its container not ready, a process killed for lack of memory) on its page with their fixes, and as a mark on its row in the list. It checks only what Docker and orca already know as it refreshes, and asks a project's container only while its page is open; **Run checks** in the header runs every check `orca doctor` makes. In `orca doctor --json`, a process killed for lack of memory is under its own check, `memory:oom-killed`.
+- The dashboard says what an action did, and anything to know about it, in its own words: sentences that point at its own controls, with a new forward's addresses as links. The command line keeps its terse lines.
 - On a terminal, the command line's output is in color: ✓ green, ! yellow, ✗ red, what wasn't checked dimmed, fixes in cyan, running projects green. It's plain with `--no-color`, `NO_COLOR` or `TERM=dumb`, when piped, and for `--json`. Status lines are terser too ("4 GB / 15.6 GB"), and lists are tables with a header row: `orca list`, `orca status`, `orca image ls` (which image each project is on, older ones marked) and `orca self ls`.
 
 ## 2026-12-02

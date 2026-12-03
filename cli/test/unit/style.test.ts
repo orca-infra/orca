@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { keepRunning } from "../../commands/start";
-import { tell, tellWarning } from "../../context";
-import { lines, type Outcome } from "../../commands/doctor";
+import { checkLines as lines, tell, tellOutcome, tellWarning } from "../../ui/words";
+import type { Result } from "../../commands/doctor";
 import { status } from "../../commands/status";
 import { settings } from "../../commands/settings";
 import { colorFor, style, table } from "../../style";
@@ -36,25 +36,26 @@ test("color only on a terminal, and never with NO_COLOR (--no-color) or TERM=dum
 
 test("with color, a warning's ! is yellow and a fix cyan; without, both are plain", () => {
   const on = said();
-  tellWarning({ ...on, color: true }, { text: "careful", fix: "orca start" });
-  expect(on.out).toEqual([`${ESC}33m!${ESC}39m careful`, `  ${ESC}36morca start${ESC}39m`]);
+  const careful = { kind: "forward-not-running", project: "app" } as const;
+  tellWarning({ ...on, color: true }, careful);
+  expect(on.out).toEqual([`${ESC}33m!${ESC}39m app isn't running; the address works once it is.`, `  ${ESC}36morca start${ESC}39m`]);
   const off = said();
-  tellWarning(off, { text: "careful", fix: "orca start" });
+  tellWarning(off, careful);
   tell({ ...off, color: false }, { text: "done", fix: "orca list" });
-  expect(off.out).toEqual(["! careful", "  orca start", "done", "  orca list"]);
+  expect(off.out).toEqual(["! app isn't running; the address works once it is.", "  orca start", "done", "  orca list"]);
 });
 
 test("with color, the doctor's marks go by status, not checked is dim and fixes cyan; without, no escape codes", () => {
-  const o: Outcome[] = [
-    { check: "a:b", about: "A", status: "pass", text: "fine" },
-    { check: "c:d", about: "C", status: "fail", text: "down", fix: "restart it" },
-    { check: "e:f", about: "E", status: "not checked", text: "not checked, as C isn't working" },
+  const o: Result[] = [
+    { check: "proxy:running", status: "pass", finding: { kind: "proxy-running" } },
+    { check: "docker:engine", status: "fail", finding: { kind: "proxy-down", proxy: "orca-proxy" } },
+    { check: "container:ready", status: "not checked", finding: { kind: "not-checked", below: "docker:engine" } },
   ];
   const on = lines(o, true);
-  expect(on[0]).toBe(`${ESC}32m✓${ESC}39m A: fine`);
+  expect(on[0]).toBe(`${ESC}32m✓${ESC}39m Forwards proxy: running`);
   expect(on[1]).toStartWith(`${ESC}31m✗${ESC}39m`);
-  expect(on).toContain(`    ${ESC}36mrestart it${ESC}39m`);
-  expect(on.at(-1)).toBe(`${ESC}2m- E: not checked, as C isn't working${ESC}22m`);
+  expect(on).toContain(`    ${ESC}36mStart it: docker start orca-proxy${ESC}39m`);
+  expect(on.at(-1)).toBe(`${ESC}2m- Containers: not checked, as Docker isn't working${ESC}22m`);
   expect(lines(o).join("\n")).not.toContain(ESC);
 });
 
@@ -69,7 +70,9 @@ test("orca status colors a running project green only with color on; a command's
     await status(t.ctx);
     expect(t.output()).toContain("● running");
     expect(t.output().includes(`${ESC}32m`)).toBe(color);
-    expect((await settings(t.ctx, "app", {})).text).not.toContain(ESC);
+    const outcome = said();
+    tellOutcome(outcome, await settings(t.ctx, "app", {}));
+    expect(outcome.out.join("\n")).not.toContain(ESC);
   }
 });
 

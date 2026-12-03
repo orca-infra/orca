@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { OrcaError } from "../errors";
-import { tilde, type Context, type Message } from "../context";
+import { tilde, type Context } from "../context";
+import type { Outcome } from "../shared/kinds";
 import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { removeNetwork, syncProxy } from "../proxy";
@@ -17,7 +18,7 @@ export type DeleteOptions = { home?: boolean; yes?: boolean };
  * Removes a project's container; with --home, also its home.
  * Never touches the project's code.
  */
-export async function del(ctx: Context, name: string, opts: DeleteOptions): Promise<Message> {
+export async function del(ctx: Context, name: string, opts: DeleteOptions): Promise<Outcome> {
   const projects = await loadProjects(ctx);
   const p = projects.find((x) => x.name === name);
   if (!p)
@@ -43,7 +44,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
     recordFiles.length && `its record in ${tilde(ctx, record)}: ${recordFiles.join(", ")}`,
   ].filter(Boolean) as string[];
   if (removing.length === 0) {
-    return { text: `${name} has no container${existsSync(home) ? "; its home stays unless you pass --home" : ""}. Nothing to delete.` };
+    return { kind: "nothing-to-delete", project: name, home: existsSync(home) };
   }
 
   ctx.say(`Deleting ${name}:`);
@@ -54,7 +55,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
   if (!opts.yes) {
     if (!ctx.ask) throw new OrcaError("Deleting needs confirmation, and there's no terminal to ask on.", `Run it with --yes: orca delete ${name}${opts.home ? " --home" : ""} --yes`);
     if ((await ctx.ask(`Type ${name} to delete: `)).trim() !== name) {
-      return { text: "Nothing deleted." };
+      return { kind: "not-deleted", project: name };
     }
   }
 
@@ -62,12 +63,12 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
   if (removeHome) {
     rmSync(home, { recursive: true, force: true });
     if (removeRecord) rmSync(record, { recursive: true, force: true });
-    else if (readdirSync(record).length) ctx.warn({ text: `The code stays in ${tilde(ctx, ownWorkspaceDir(ctx, name))}.`, fix: "Remove it yourself if you don't need it." });
+    else if (readdirSync(record).length) ctx.warn({ kind: "code-kept", folder: tilde(ctx, ownWorkspaceDir(ctx, name)) });
   }
   // The project's network goes with its container
   if (p.container) await removeNetwork(ctx, name);
   if (allForwards(ctx).length || (await listContainers(ctx)).some((c) => c.name === PROXY)) await syncProxy(ctx);
-  return { text: `Deleted ${name}.` };
+  return { kind: "deleted", project: name };
 }
 
 /** What's in a folder, as lines: its top-level entries, largest first, with their sizes. */

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { OrcaError } from "../errors";
-import { type Context, tell } from "../context";
+import { type Context } from "../context";
+import { RECREATING, tellOutcome } from "../ui/words";
 import { keptBy } from "../present";
 import { loadProjects, type Project } from "../projects";
 import { activities } from "../terminals";
@@ -9,7 +10,7 @@ import { show } from "../ui/show";
 import { del } from "./delete";
 import { list } from "./list";
 import { create } from "./new";
-import { RECREATING, start } from "./start";
+import { start } from "./start";
 import { stop } from "./stop";
 import { HOME_HOLDS, homeDir, uiLogFile } from "../state";
 
@@ -42,7 +43,7 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
       if (answer === null) return 0;
       home = answer === "home";
     }
-    tell(ctx, await del(ctx, p.name, { home }));
+    tellOutcome(ctx, await del(ctx, p.name, { home }));
     return 0;
   }
   const folder = p.folder ?? p.legacy?.workspace;
@@ -53,8 +54,8 @@ export async function act(ctx: Context, projects: Project[], choice: Choice): Pr
     ctx.say(`  Reset: ${RECREATING.reset}`);
     if (p.container?.running) {
       const stopped = await stop(ctx, p.name, {});
-      tell(ctx, stopped);
-      if (!stopped.stopped) return 0;
+      tellOutcome(ctx, stopped);
+      if (stopped.kind === "not-stopped") return 0;
     }
   }
   return start(ctx, folder, { fresh: choice.action === "update" });

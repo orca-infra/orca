@@ -16,9 +16,11 @@ import { update } from "./commands/update";
 import { BUILT, VERSION } from "./release";
 import { OrcaError, stuck } from "./errors";
 import { status } from "./commands/status";
-import { doctor, healthEvent, lines, notPassing, underFailure } from "./commands/doctor";
+import { doctor, healthEvent, notPassing, underFailure } from "./commands/doctor";
 import { recovery } from "./commands/recovery";
-import { realContext, tell, type Message } from "./context";
+import { realContext } from "./context";
+import type { Outcome } from "./shared/kinds";
+import { checkLines, tellOutcome, tellWarning } from "./ui/words";
 import { colorFor, style } from "./style";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
@@ -102,7 +104,7 @@ Your code is never deleted. Projects are in ~/.orca/projects; settings in
 const self = () => ({ version: VERSION, built: BUILT, execPath: process.execPath, fetch, platform: process.platform, arch: process.arch });
 
 /** Runs the command: its exit code, or its outcome, which the caller prints (so none is dropped) */
-async function main(all: string[]): Promise<number | Message> {
+async function main(all: string[]): Promise<number | Outcome> {
   if (all[0] === VIEW_COMMAND) return drawView(all[1]);
   // Everything after `--` is a command to run in the container: orca start . -- claude
   const dd = all.indexOf("--");
@@ -145,6 +147,8 @@ async function main(all: string[]): Promise<number | Message> {
   }
 
   const ctx = realContext();
+  // Warnings in the command line's words
+  ctx.warn = (w) => tellWarning(ctx, w);
   // Questions answered with the arrow keys, when there's a terminal to ask on
   if (ctx.ask) ctx.choose = (question, options) => show(uiLogFile(ctx), "choose", { question, options });
   const [command, ...args] = positionals;
@@ -164,7 +168,7 @@ async function main(all: string[]): Promise<number | Message> {
     throw e;
   }
 
-  async function run(): Promise<number | Message> {
+  async function run(): Promise<number | Outcome> {
     switch (command) {
       case "status":
         return status(ctx);
@@ -244,7 +248,7 @@ function say(text: string) {
 
 main(process.argv.slice(2)).then(
   // A command's outcome is the last thing it prints
-  (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l), color: colorFor(process.stdout) }, ended), 0)),
+  (ended) => process.exit(typeof ended === "number" ? ended : (tellOutcome({ say: (l = "") => console.log(l), color: colorFor(process.stdout) }, ended), 0)),
   async (err) => {
     const paint = style(colorFor(process.stderr));
     const red = (s: string) => paint("red", s);
@@ -267,7 +271,7 @@ main(process.argv.slice(2)).then(
       const found = await underFailure(ctx, err, { openFiles: true });
       if (found.length) ctx.log(healthEvent(found));
       const down = notPassing(found);
-      if (down.length) error(`\norca doctor finds:\n${lines(down, colorFor(process.stderr)).join("\n")}`);
+      if (down.length) error(`\norca doctor finds:\n${checkLines(down, colorFor(process.stderr)).join("\n")}`);
       error(`\n${recovery(ctx).join("\n")}`);
     }
     process.exit(1);

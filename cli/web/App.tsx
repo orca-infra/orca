@@ -1,8 +1,11 @@
-import { useSyncExternalStore } from "react";
-import { NoticeBar, link } from "./components/common";
+import { useState, useSyncExternalStore } from "react";
+import { CheckList, LoadError, NoticeBar, link, notPassing } from "./components/common";
+import { Button } from "./components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog";
 import { NoticeProvider } from "./lib/notice";
-import { useDoctor, useInfo, useProjects } from "./lib/api";
+import { useDoctor, useHealth, useInfo, useProjects, useSharing } from "./lib/api";
 import { cn } from "./lib/utils";
+import { projectOf } from "../shared/project";
 import { Forwards } from "./screens/Forwards";
 import { Project } from "./screens/project";
 import { Projects } from "./screens/Projects";
@@ -49,11 +52,14 @@ function Header({ route }: { route: string }) {
           {tab("/forwards", "Forwards", route === "/forwards")}
         </nav>
       </div>
-      {info.data && (
-        <p className="text-xs text-muted-foreground tabular-nums">
-          <ForwardsStatus /> · {info.data.version}
-        </p>
-      )}
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {info.data && (
+          <>
+            <ForwardsStatus /> · {info.data.version} ·{" "}
+          </>
+        )}
+        <RunChecks />
+      </p>
     </header>
   );
 }
@@ -73,34 +79,63 @@ function ForwardsStatus() {
   );
 }
 
-const MARK = { pass: "✓", warn: "!", fail: "✗", "not checked": "-" } as const;
-
-/** What isn't working, from orca doctor's checks, each with its fix, the lowest layer first; and every check, on request */
+/**
+ * What's down under every project, on every page, each with its fix; nothing when all's well.
+ * From the light checks (Docker, Docker Desktop, the proxy), often, and file sharing (are
+ * running containers' folders there), once a minute; one project's findings go on that project,
+ * and the rest of the checks run from Run checks.
+ */
 function Down() {
-  const doctor = useDoctor();
-  if (!doctor.data) return null;
-  const { checks } = doctor.data;
-  const down = checks.filter((c) => c.status === "warn" || c.status === "fail");
+  const light = useHealth().data?.checks ?? [];
+  // The slower run adds what the light one doesn't check: file sharing, by every running container's folders
+  const sharing = (useSharing().data?.checks ?? []).filter((c) => !light.some((l) => l.check === c.check));
+  const down = notPassing([...light, ...sharing]).filter((c) => projectOf(c.finding) === undefined);
   return (
-    <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", down.length ? "border-warning/50" : "hidden")} role={down.length ? "status" : undefined}>
-      {down.map((c, i) => (
-        <div key={i} className={cn(c.status === "fail" ? "text-destructive" : "text-warning", i > 0 && "mt-2")}>
-          <p>
-            {MARK[c.status]} {c.about}: {c.text}
-          </p>
-          {c.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{c.fix}</p>}
-        </div>
-      ))}
-      <details className="mt-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Every check orca doctor makes</summary>
-        <ul className="mt-2 space-y-0.5">
-          {checks.map((c, i) => (
-            <li key={i}>
-              {MARK[c.status]} {c.about}: {c.text}
-            </li>
-          ))}
-        </ul>
-      </details>
+    <div role="status" className={cn(down.length ? "mb-6 rounded-md border border-destructive/40 px-4 py-3 text-sm" : "hidden")}>
+      {down.length > 0 && <CheckList checks={down} />}
     </div>
+  );
+}
+
+/** Every check orca doctor makes, the slow ones too, when asked for, with how they stand as a whole */
+function RunChecks() {
+  const [open, setOpen] = useState(false);
+  const doctor = useDoctor(open);
+  const checks = doctor.data?.checks ?? [];
+  const count = (s: string) => checks.filter((c) => c.status === s).length;
+  const [down, look] = [count("fail"), count("warn")];
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="hover:text-foreground hover:underline">
+        Run checks
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Checks</DialogTitle>
+            <DialogDescription>Every check orca doctor makes, lowest layer first.</DialogDescription>
+          </DialogHeader>
+          <div aria-live="polite" aria-busy={doctor.isFetching} className="text-sm">
+            {doctor.isFetching ? (
+              <p className="text-muted-foreground">Running every check; counting file sharing's open files takes a few seconds…</p>
+            ) : doctor.isError ? (
+              <LoadError error={doctor.error} />
+            ) : doctor.data ? (
+              <>
+                <p className="mb-3 font-medium">
+                  {down ? `${down === 1 ? "One thing is" : `${down} things are`} down${look ? `, ${look} to look at` : ""}: fix the first listed first.` : `Nothing is down${look ? `; ${look} to look at` : ""}.`}
+                </p>
+                <CheckList checks={checks} />
+              </>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={doctor.isFetching} onClick={() => doctor.refetch()}>
+              Run again
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

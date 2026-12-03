@@ -1,11 +1,11 @@
 import { PlusIcon, TerminalIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { LoadError, StateLabel, UpdateFlag, link } from "../components/common";
+import { LoadError, ProblemMark, StateLabel, UpdateFlag, link } from "../components/common";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
-import { useAction, useInfo, useProjects } from "../lib/api";
+import { useAction, useHealth, useInfo, useProjects } from "../lib/api";
 import { PROJECT_NAME, PROJECT_NAME_RULE } from "../../shared/project";
 import { type ProjectView } from "../../shared/views";
 
@@ -47,6 +47,8 @@ export function Projects() {
 
 function ProjectTable({ projects }: { projects: ProjectView[] }) {
   const open = useAction("open");
+  // What the light checks find about each project, marked on its row; its page has the details
+  const checks = useHealth().data?.checks ?? [];
   return (
     <table className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
@@ -65,9 +67,12 @@ function ProjectTable({ projects }: { projects: ProjectView[] }) {
         {projects.map((p) => (
           <tr key={p.name} className="border-b align-middle last:border-0">
             <td className="py-2.5 pr-4">
-              <a href={link(`/p/${encodeURIComponent(p.name)}`)} className="font-medium hover:underline">
-                {p.name}
-              </a>
+              <span className="inline-flex items-center gap-1.5">
+                <a href={link(`/p/${encodeURIComponent(p.name)}`)} className="font-medium hover:underline">
+                  {p.name}
+                </a>
+                <ProblemMark project={p.name} checks={checks} />
+              </span>
             </td>
             <td className="py-2.5 pr-4">
               <div className="flex flex-wrap gap-x-3">

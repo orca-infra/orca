@@ -2,6 +2,9 @@
 // own model to these, so a change inside orca stays inside until the contract is changed on
 // purpose; the page knows only these. Pure, like the rest of shared/.
 import type { State } from "./project";
+import type { CheckName, Finding, Outcome, SettingSource, Warning } from "./kinds";
+
+export type { SettingSource };
 
 export type SessionView = { project: string; id: string; title: string; updated: number };
 
@@ -55,9 +58,6 @@ export type ProjectDetail = ProjectView & {
   image: { container: string | null; newest: string | null };
 };
 
-/** Where a box setting comes from */
-export type SettingSource = "project" | "defaults" | "orca";
-
 /** A project's box settings: what its container gets and where each comes from, its own, what it uses, and what Docker has in all */
 export type BoxSettingsView = {
   memory: number;
@@ -68,22 +68,21 @@ export type BoxSettingsView = {
   total: { memory: number; cpus: number } | null;
 };
 
-/** Something orca tells the user: plain text, and the command that fixes it, if any */
-export type MessageView = { text: string; fix?: string };
-/** What an action did, and anything to know even though it worked */
-export type ActionResult = { outcome: MessageView; warnings: MessageView[] };
+/** What an action did, and anything to know even though it worked: facts (kinds.ts), which the page words */
+export type ActionResult = { outcome: Outcome; warnings: Warning[] };
+/** A failure: the error's own words, as the command line has them too */
 export type ApiError = {
   error: string;
   fix?: string;
-  /** When orca's machinery failed rather than the request: what the doctor's checks found not passing, each with its fix */
-  findings?: MessageView[];
+  /** When orca's machinery failed rather than the request: what the doctor's checks found not passing */
+  findings?: CheckView[];
   /** And what to try next, in order, as lines */
   recover?: string[];
 };
 
 /** How a doctor's check stands: passing, to look at, failing, or not checked because one it needs isn't working */
 export type CheckStatus = "pass" | "warn" | "fail" | "not checked";
-/** A doctor's check: what it's about, how it stands, its line, and the fix when it isn't passing */
-export type CheckView = { about: string; status: CheckStatus; text: string; fix?: string };
+/** What one of the doctor's checks found, and how it stands */
+export type CheckView = { check: CheckName; status: CheckStatus; finding: Finding };
 /** The doctor's checks, lowest layer first, and how they stand as a whole */
 export type DoctorView = { status: "pass" | "warn" | "fail"; checks: CheckView[] };

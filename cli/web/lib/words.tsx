@@ -1,0 +1,183 @@
+// What the dashboard says: every kind of outcome, warning and doctor's finding (shared/kinds.ts),
+// worded for the page, as sentences that point at the page's own controls and link what can be
+// opened, in records over the kinds, so the compiler refuses one left out. The command line
+// words the same kinds its own way.
+import type { ReactNode } from "react";
+import type { CheckName, Finding, Outcome, Resources, Unready, Warning, Wording } from "../../shared/kinds";
+import type { CheckView } from "../../shared/views";
+
+/** Something the page tells the user: what happened, and what to do about it, if anything (a command to run is shown as code) */
+export type Said = { text: ReactNode; fix?: ReactNode };
+
+const GB = 1024 ** 3;
+/** Bytes, as the page shows memory */
+export const memory = (bytes: number) => (bytes >= GB ? `${+(bytes / GB).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
+const resources = (r: Resources) => `${memory(r.memory)} of memory and ${r.cpus} CPU${r.cpus === 1 ? "" : "s"}`;
+const SOURCE = { project: "its own", defaults: "the defaults", orca: "orca's default" } as const;
+
+/** A command to run in a terminal on the Mac */
+const Code = ({ children }: { children: ReactNode }) => <code className="font-mono">{children}</code>;
+/** An address that opens in a new tab */
+const Url = ({ url }: { url: string }) => (
+  <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+    {url}
+  </a>
+);
+const and = (items: ReactNode[]) => items.flatMap((x, i) => (i === 0 ? [x] : [i === items.length - 1 ? " and " : ", ", x]));
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+const applied = (a: Extract<Outcome, { kind: "resources-set" | "resources-when-made" }>): string =>
+  a.kind === "resources-when-made"
+    ? `${a.project} gets ${resources(a.resources)} when its container is made.`
+    : a.was
+      ? `${a.project} now has ${resources(a.resources)}, instead of ${resources(a.was)}.`
+      : `${a.project} already has ${resources(a.resources)}.`;
+
+/** Each outcome, as the page says it */
+export const OUTCOMES: Wording<Outcome, Said> = {
+  up: ({ project }) => ({ text: `${project} is up: it keeps running, with or without terminals, until you stop it.` }),
+  stopped: ({ project }) => ({ text: `Stopped ${project}.` }),
+  "not-running": ({ project }) => ({ text: `${project} isn't running.` }),
+  "not-stopped": ({ project }) => ({ text: `${project} wasn't stopped.` }),
+  settings: ({ project, resources: r, from, used }) => ({ text: `${project} has ${memory(r.memory)} of memory (${SOURCE[from.memory]}) and ${r.cpus} CPUs (${SOURCE[from.cpus]})${used ? `, and uses ${used}` : ""}.` }),
+  "resources-set": (a) => ({ text: applied(a) }),
+  "resources-when-made": (a) => ({ text: applied(a) }),
+  defaults: ({ resources: r, followed }) => ({ text: [`Projects without their own settings get ${resources(r)}.`, ...followed.map(applied)].join(" ") }),
+  forwarded: ({ project, port, url, extra }) => ({
+    text: (
+      <>
+        Port {port} of {project} opens at {and([...(url ? [<Url key="url" url={url} />] : []), ...(extra ? [<Url key="extra" url={extra} />] : [])])}.
+      </>
+    ),
+    ...(extra ? { fix: "Paths go through as they are." } : {}),
+  }),
+  "already-forwarded": ({ project, port, url }) => ({
+    text: (
+      <>
+        Port {port} of {project} already opens at <Url url={url} />.
+      </>
+    ),
+  }),
+  "url-removed": ({ url, port, still }) => ({
+    text: (
+      <>
+        {url} no longer opens port {port}; it still opens at <Url url={still} />.
+      </>
+    ),
+  }),
+  "no-forward-at": ({ project, url }) => ({ text: `${project} has no forward at ${url}.` }),
+  "forward-removed": ({ project, port, proxyStopped }) => ({ text: `Port ${port} of ${project} is no longer forwarded.${proxyStopped ? " That was the last forward, so the proxy has stopped." : ""}` }),
+  "no-forward-for": ({ project, port }) => ({ text: `${project} has no forward for port ${port}.` }),
+  forwards: ({ project, forwards }) => ({ text: forwards.length ? `${project} has ${plural(forwards.length, "forward")}.` : `${project} has no forwards.` }),
+  deleted: ({ project }) => ({ text: `Deleted ${project}.` }),
+  "nothing-to-delete": ({ project, home }) => ({ text: `${project} has no container${home ? ", and its home stays unless you delete it too" : ""}: there was nothing to delete.` }),
+  "not-deleted": ({ project }) => ({ text: `${project} wasn't deleted.` }),
+  "opening-new-project": ({ folder }) => ({ text: `Opening ${folder} in a terminal.` }),
+  "resuming-session": () => ({ text: "Resuming the session in a new terminal." }),
+  "attaching-terminal": ({ terminal }) => ({ text: `Attaching to terminal ${terminal} in a window.` }),
+  "opening-terminal": ({ project }) => ({ text: `Opening a new terminal in ${project}.` }),
+  recreating: ({ project }) => ({ text: `Recreating ${project} in a terminal.` }),
+};
+
+/** Each warning, as the page says it */
+export const WARNINGS: Wording<Warning, Said> = {
+  "memory-over-docker": ({ docker }) => ({ text: `That's more memory than Docker has (${memory(docker)}), so Docker's limit applies.`, fix: "Give Docker more in Docker Desktop's Settings → Resources." }),
+  "forward-not-running": ({ project }) => ({ text: `${project} isn't running; the address works once it is.`, fix: "Open a terminal in it, or keep it running." }),
+  "host-elsewhere": ({ host, url }) => ({
+    text: `${host} doesn't point at this Mac, so ${url} won't open here yet.`,
+    fix: (
+      <>
+        Point it here, e.g. with this line in /etc/hosts: <Code>127.0.0.1 {host}</Code>
+      </>
+    ),
+  }),
+  "code-kept": ({ folder }) => ({ text: `Its code stays in ${folder}.`, fix: "Remove it yourself if you don't need it." }),
+  "older-container": ({ project, container, folder, generation, until }) => ({
+    text: `${container} was made by an older orca (${generation}), supported until ${until}. Recreate it before then; that keeps the folder and the home.`,
+    fix: (
+      <Code>
+        orca stop {project}, then orca start --fresh {folder}
+      </Code>
+    ),
+  }),
+  "image-outdated": ({ built }) => ({
+    text: built ? `Not on the current image: this container's image was built ${built.container}, the current one ${built.current}.` : "Not on the current image: this container was made from another orca image.",
+    fix: "Recreate it from its page to switch.",
+  }),
+  "image-without-terminals": () => ({ text: "This image has no terminals yet.", fix: <Code>orca update, then orca start --fresh</Code> }),
+  "workspace-file-yours": ({ file, missing, notThere }) => ({
+    text: `${file} is your own workspace file, so orca leaves it as it is${missing.length ? `; it doesn't list ${missing.join(", ")}` : ""}${notThere.length ? `; it lists ${notThere.join(", ")}, not in the folder` : ""}.`,
+    fix: "Edit it yourself, or delete it for orca to write one.",
+  }),
+  "step-failed": ({ failed, error, fix }) => ({ text: `${failed}: ${error}`, ...(fix ? { fix: <Code>{fix}</Code> } : {}) }),
+  "step-skipped": ({ skipping }) => ({ text: skipping }),
+};
+
+/** What each of the doctor's checks is about */
+export const CHECKS: Record<CheckName, string> = {
+  "docker-desktop:status": "Docker Desktop",
+  "docker:engine": "Docker",
+  "file-sharing:open-files": "File sharing",
+  "file-sharing:folders": "Folders from this Mac",
+  "container:ready": "Containers",
+  "memory:utilization": "Memory",
+  "memory:oom-killed": "Out of memory",
+  "proxy:running": "Forwards proxy",
+};
+
+const restart = (
+  <>
+    Restart Docker Desktop: <Code>docker desktop restart</Code>, or quit it and open it again.
+  </>
+);
+const freeFiles = (free: string) => (
+  <>
+    Free file sharing's open files: <Code>{free}</Code>. If that doesn't help, restart Docker Desktop.
+  </>
+);
+const n = (x: number) => x.toLocaleString("en-US");
+const unready = (p: Unready) =>
+  !p.ran ? `Docker couldn't run a command in it (${p.said})` : `${and(p.missing.map((m) => `${m.target} (${m.source} on this Mac)`)).join("")} ${p.missing.length === 1 ? "isn't" : "aren't"} there inside it`;
+
+/** Each finding, as the page says it after what it's about; `about` names it when it's about one project's */
+export const FINDINGS: Wording<Finding, Said & { about?: string }> = {
+  desktop: ({ state }) => (state === "running" ? { text: "running" } : { text: `it says it's ${state}`, fix: restart }),
+  "engine-down": () => ({ text: "it isn't answering", fix: restart }),
+  engine: ({ version, memory: m, cpus }) => ({ text: `${version ? `version ${version}` : "answering"}${m ? `, with ${memory(m)} and ${cpus} CPUs in all` : ""}` }),
+  "open-files-uncounted": ({ reason, free }) => ({ text: `its open files can't be counted (${reason})`, fix: <>If folders go missing in containers: {freeFiles(free)}</> }),
+  "open-files": ({ process, count, max, free }) => {
+    const full = max !== null && count >= max;
+    return {
+      text: `${n(count)} files open (${process})${max ? `, ${Math.round((100 * count) / max)}% of the ${n(max)} macOS allows a process${full ? ": at the limit, so it can't open more" : ""}` : ""}`,
+      ...(full ? { fix: freeFiles(free) } : {}),
+    };
+  },
+  "folders-missing": ({ projects, free }) => ({ text: `no running container has its folders (${projects.join(", ")})`, fix: freeFiles(free) }),
+  folders: ({ running, asked, missing }) => ({
+    text: running === 0 ? "no project running" : `${missing === 0 ? `there in all ${asked}` : `missing in ${missing} of ${running}`} running containers${asked < running ? `; ${running - asked} didn't answer` : ""}`,
+  }),
+  "container-unready": ({ project, problem }) => ({
+    about: `${project}'s container`,
+    text: `isn't ready: ${unready(problem)}`,
+    fix: <>Stop {project}, then open a terminal in it again. If it still isn't ready, restart Docker Desktop.</>,
+  }),
+  "container-ready": ({ project }) => ({ about: `${project}'s container`, text: "ready for terminals" }),
+  memory: ({ containers, used, total }) => ({ text: `${plural(containers, "running container")} (orca's and any others) use ${memory(used)}${total ? ` of ${memory(total)}` : ""}` }),
+  "oom-killed": ({ project, running }) => ({
+    about: `${project}'s memory`,
+    text: `Linux killed a process in its container for lack of memory ${running ? "since the container started" : "during its last run"}: its own memory limit, or Docker's memory as a whole, ran short`,
+    fix: `Give it more memory in its box settings; if Docker as a whole ran short, give Docker Desktop more (Settings → Resources).`,
+  }),
+  "proxy-unneeded": () => ({ text: "not needed, with no forwards" }),
+  "proxy-running": () => ({ text: "running" }),
+  "proxy-down": ({ proxy }) => ({ text: "it isn't running, so no forward answers", fix: <>Start it: <Code>docker start {proxy}</Code></> }),
+  "not-checked": ({ below }) => ({ text: `not checked, as ${CHECKS[below]} isn't working` }),
+};
+
+/** An outcome, a warning, a finding: as the page words it */
+export const outcome = (o: Outcome): Said => (OUTCOMES[o.kind] as (o: Outcome) => Said)(o);
+export const warning = (w: Warning): Said => (WARNINGS[w.kind] as (w: Warning) => Said)(w);
+export function finding(c: CheckView): Said & { about: string } {
+  const { about, ...said } = (FINDINGS[c.finding.kind] as (f: Finding) => Said & { about?: string })(c.finding);
+  return { about: about ?? CHECKS[c.check], ...said };
+}

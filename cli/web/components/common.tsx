@@ -1,7 +1,9 @@
 import { ArrowUpIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Notice } from "../lib/notice";
-import { STATE_SYMBOL, type State } from "../../shared/project";
+import type { CheckStatus, CheckView } from "../../shared/views";
+import { finding } from "../lib/words";
+import { projectOf, STATE_SYMBOL, type State } from "../../shared/project";
 import { ApiFailure } from "../lib/failure";
 import { cn } from "../lib/utils";
 
@@ -41,13 +43,13 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
         >
           <div className="text-pretty">
             <p>{notice.text}</p>
-            {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
+            {notice.fix && <p className="mt-1 text-xs text-muted-foreground">{notice.fix}</p>}
             <Findings found={notice.findings} />
             <Recover lines={notice.recover} />
             {notice.warnings?.map((w, i) => (
               <div key={i} className="mt-2 text-warning">
                 <p>{w.text}</p>
-                {w.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{w.fix}</p>}
+                {w.fix && <p className="mt-1 text-xs text-muted-foreground">{w.fix}</p>}
               </div>
             ))}
           </div>
@@ -82,17 +84,58 @@ export function LoadError({ error }: { error: unknown }) {
 }
 
 /** What the doctor's checks found not passing under a failure of orca's machinery, each with its fix */
-export function Findings({ found }: { found?: { text: string; fix?: string }[] }) {
+export function Findings({ found }: { found?: CheckView[] }) {
   if (!found?.length) return null;
+  return <CheckList checks={found} className="mt-3" />;
+}
+
+/** How a check stands, as a mark that reads without color, and what a screen reader says for it */
+const MARK: Record<CheckStatus, { mark: string; label: string; tone: string }> = {
+  pass: { mark: "✓", label: "passing", tone: "text-success" },
+  warn: { mark: "!", label: "to look at", tone: "text-warning" },
+  fail: { mark: "✗", label: "down", tone: "text-destructive" },
+  "not checked": { mark: "-", label: "not checked", tone: "text-muted-foreground" },
+};
+
+/** Not passing: to look at, or down */
+export const notPassing = (checks: CheckView[]) => checks.filter((c) => c.status === "warn" || c.status === "fail");
+/** The worst of these: down, to look at, or null when every one passes */
+export const worst = (checks: CheckView[]): "fail" | "warn" | null => (checks.some((c) => c.status === "fail") ? "fail" : checks.some((c) => c.status === "warn") ? "warn" : null);
+
+/** Checks' results, one each: its mark, what it's about and what it found, and under anything not passing, how to fix it */
+export function CheckList({ checks, className }: { checks: CheckView[]; className?: string }) {
   return (
-    <div className="mt-3">
-      {found.map((f, i) => (
-        <div key={i} className={cn("text-warning", i > 0 && "mt-2")}>
-          <p>{f.text}</p>
-          {f.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{f.fix}</p>}
-        </div>
-      ))}
-    </div>
+    <ul className={cn("space-y-2", className)}>
+      {checks.map((c, i) => {
+        const f = finding(c);
+        const m = MARK[c.status];
+        const quiet = c.status === "pass" || c.status === "not checked";
+        return (
+          <li key={i}>
+            <p className={quiet ? "text-muted-foreground" : m.tone}>
+              <span role="img" aria-label={m.label} className={m.tone}>
+                {m.mark}
+              </span>{" "}
+              {f.about}: {f.text}
+            </p>
+            {f.fix && !quiet && <p className="mt-1 pl-4 text-xs text-muted-foreground">{f.fix}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A project's row marker: a mark when a check finds something about it (yellow to look at, red down), saying what in words for a screen reader and on hover */
+export function ProblemMark({ project, checks }: { project: string; checks: CheckView[] }) {
+  const mine = notPassing(checks).filter((c) => projectOf(c.finding) === project);
+  const status = worst(mine);
+  if (!status) return null;
+  const label = `${status === "fail" ? "Down" : "To look at"}: ${mine.map((c) => finding(c).about).join(", ")}`;
+  return (
+    <span role="img" aria-label={label} title={label} className={cn("inline-flex size-4 items-center justify-center rounded-full text-[0.65rem] font-bold text-background", status === "fail" ? "bg-destructive" : "bg-warning")}>
+      <span aria-hidden>{MARK[status].mark}</span>
+    </span>
   );
 }
 

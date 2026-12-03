@@ -27,8 +27,14 @@ export const useProjects = () => useQuery({ queryKey: ["projects"], queryFn: () 
 export const useProject = (project: string) => useQuery({ queryKey: ["projects", project], queryFn: () => call("project", { project }), ...LIVE });
 // Less often: docker stats, for what it uses, takes a second or two
 export const useBoxSettings = (project: string) => useQuery({ queryKey: ["projects", project, "settings"], queryFn: () => call("settings", { project }), refetchInterval: 10000 });
-// Less often: it asks each running container whether its folders are there
-export const useDoctor = () => useQuery({ queryKey: ["doctor"], queryFn: () => call("doctor"), refetchInterval: 30000 });
+// The light checks, for every page: what Docker, Docker Desktop and orca already say
+// What's under every project, asking each running container whether its folders are there: once a minute
+export const useSharing = () => useQuery({ queryKey: ["health", "sharing"], queryFn: () => call("sharing"), refetchInterval: 60000 });
+export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: () => call("health"), refetchInterval: 10000 });
+// Less often, and only while its page is open: it runs a command in the project's container
+export const useProjectHealth = (project: string) => useQuery({ queryKey: ["projects", project, "health"], queryFn: () => call("projectHealth", { project }), refetchInterval: 15000 });
+// Every check, the open-file count included, only on request: it takes a while; asked again each time it's shown
+export const useDoctor = (enabled: boolean) => useQuery({ queryKey: ["doctor"], queryFn: () => call("doctor"), enabled, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
 export const useSessions = () => useQuery({ queryKey: ["sessions"], queryFn: () => call("sessions"), ...LIVE });
 
 /** What an action is given: its route's params and its body's fields, together */

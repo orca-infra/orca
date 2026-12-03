@@ -27,7 +27,7 @@ export async function selfLs(ctx: Context, s: SelfUpdate): Promise<void> {
 
   const r = await s.fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`).catch(() => null);
   if (!r?.ok) {
-    ctx.warn({ text: `Published: couldn't be read from github.com/${REPO} (offline?).` });
+    ctx.warn({ kind: "published-unread", from: `github.com/${REPO}` });
     return;
   }
   const builds = ((await r.json()) as { tag_name: string; published_at: string }[]).filter((b) => b.tag_name.startsWith("cli-"));

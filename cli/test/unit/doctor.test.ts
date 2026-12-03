@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keepRunning, start } from "../../commands/start";
-import { CHECKS, checkup, doctor, findings, healthJson, lines, underFailure, type Outcome, type Scope } from "../../commands/doctor";
+import { CHECKS, checkup, doctor, healthJson, notPassing, projectOf, underFailure, type Result, type Scope } from "../../commands/doctor";
+import { checkLines as lines, worded } from "../../ui/words";
 import type { Facts, OpenFiles } from "../../health";
 import type { Container } from "../../containers";
 import { docker } from "../../docker";
@@ -33,7 +34,9 @@ function given(g: Given = {}): Facts {
 
 const ALL: Scope = { projects: "all" };
 const run = (g: Given, scope: Scope = ALL) => checkup(fakeContext().ctx, scope, { openFiles: true }, given(g));
-const by = (o: Outcome[], check: string) => o.filter((x) => x.check === check).map((x) => x.status);
+/** What isn't passing, as the command line words it */
+const findings = (o: Result[]) => notPassing(o).map((r) => (({ about, text, fix }) => ({ text: `${about}: ${text}.`, ...(fix ? { fix } : {}) }))(worded(r)));
+const by = (o: Result[], check: string) => o.filter((x) => x.check === check).map((x) => x.status);
 
 test("every check is named component:measurement, once, and needs only checks listed before it: lowest layer first", () => {
   const names = CHECKS.map((c) => c.name);
@@ -94,7 +97,7 @@ test("Docker not running a command in a container is that container's, not missi
 test("open files at macOS's maximum fail, the one limit judged, and what's above isn't checked; uncountable is to look at", async () => {
   const full = await run({ openFiles: { process: "p", count: 122880, max: 122880 } });
   expect(by(full, "file-sharing:open-files")).toEqual(["fail"]);
-  expect(full.find((x) => x.check === "file-sharing:open-files")!.text).toContain("at the limit");
+  expect(worded(full.find((x) => x.check === "file-sharing:open-files")!).text).toContain("at the limit");
   expect(by(full, "file-sharing:folders")).toEqual(["not checked"]);
   const unknown = await run({ openFiles: { unknown: "it isn't running" } });
   expect(by(unknown, "file-sharing:open-files")).toEqual(["warn"]);
@@ -114,10 +117,24 @@ test("the proxy down with forwards fails; a process killed for lack of memory is
 test("scoped to a project, only that project's container is checked, with what's under every project", async () => {
   const boxes = [{ project: "a", missing: ["/workspace"], oom: true }, { project: "b", ran: false, oom: true }];
   const a = await run({ boxes }, { projects: ["a"] });
-  expect(a.filter((x) => x.project).map((x) => `${x.check} ${x.project}`)).toEqual(["container:ready a", "memory:utilization a"]);
+  expect(a.filter((x) => projectOf(x.finding)).map((x) => `${x.check} ${projectOf(x.finding)}`)).toEqual(["container:ready a", "memory:oom-killed a"]);
   const none = await run({ boxes }, { projects: [] });
-  expect(none.filter((x) => x.project)).toEqual([]);
+  expect(none.filter((x) => projectOf(x.finding))).toEqual([]);
   expect(by(none, "docker:engine")).toEqual(["pass"]);
+});
+
+test("a light run asks only what Docker and orca already say: no command in a container, no open-file count, no docker stats", async () => {
+  const asked: string[] = [];
+  const f = given({ boxes: [{ project: "a", missing: ["/workspace"], oom: true }] });
+  const watched: Facts = { ...f, readiness: (c) => (asked.push("readiness"), f.readiness(c)), openFiles: () => (asked.push("openFiles"), f.openFiles()), memory: () => (asked.push("memory"), f.memory()) };
+  const light = await checkup(fakeContext().ctx, { projects: "all", cost: "light" }, { openFiles: true }, watched);
+  expect(asked).toEqual([]);
+  expect([...new Set(light.map((r) => r.check))]).toEqual(["docker-desktop:status", "docker:engine", "memory:oom-killed", "proxy:running"]);
+  expect(notPassing(light).map((r) => `${r.check} ${projectOf(r.finding)}`)).toEqual(["memory:oom-killed a"]);
+  // A project's page goes as far as its own container, and no further
+  const page = await checkup(fakeContext().ctx, { projects: ["a"], cost: "each" }, { openFiles: true }, watched);
+  expect(asked).toEqual(["readiness"]);
+  expect(notPassing(page).map((r) => r.check)).toEqual(["container:ready", "memory:oom-killed"]);
 });
 
 test("--json: the IETF draft's vocabulary, a status and checks keyed component:measurement", async () => {

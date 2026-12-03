@@ -2,7 +2,9 @@ import { fileLog } from "../../log";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tell, tellWarning, type Context, type Message } from "../../context";
+import { type CliWarning, type Context } from "../../context";
+import type { Outcome, Warning } from "../../shared/kinds";
+import { tellOutcome, tellWarning } from "../../ui/words";
 import type { Docker, Result } from "../../docker";
 
 export type FakeContainer = {
@@ -270,8 +272,8 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
   const { docker, calls, attached } = fakeDocker(full);
   const lines: string[] = [];
-  /** Each warning given, as a message */
-  const warnings: Message[] = [];
+  /** Each warning given */
+  const warnings: (Warning | CliWarning)[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
     docker,
@@ -314,9 +316,9 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   return { ctx, home, state: full, calls, attached, lines, warnings, launched, output: () => lines.join("\n") };
 }
 
-/** As the entry point does: shows a command's outcome after what it said, and returns it */
-export async function told<T extends Message>(t: { lines: string[] }, run: Promise<T>): Promise<T> {
+/** As the entry point does: shows a command's outcome after what it said, in the command line's words, and returns it (or the failure, caught) */
+export async function told<T>(t: { lines: string[] }, run: Promise<T>): Promise<T> {
   const m = await run;
-  tell({ say: (l = "") => void t.lines.push(l) }, m);
+  if (m && typeof m === "object" && "kind" in m) tellOutcome({ say: (l = "") => void t.lines.push(l) }, m as Outcome);
   return m;
 }

@@ -114,6 +114,14 @@ test("shared/ is pure: it loads nothing but itself, not even Node's modules, so 
   expect(pure.map(([m]) => m).filter((m) => runtime.test(code(`${m}.ts`)))).toEqual([]);
 });
 
+test("what orca tells the user is facts in shared/kinds.ts, types only; each side words every kind in one module of its own", () => {
+  // No wording in the contract: the kinds compile to nothing
+  expect(code("shared/kinds.ts").trim()).toBe("");
+  // The command line's words and the page's, each a record over the kinds (the compiler checks each is complete)
+  const wording = files.filter((f) => moduleOf(f) !== "shared/kinds" && /\bWording</.test(source(f))).map(moduleOf).sort();
+  expect(wording).toEqual(["ui/words", "web/lib/words"]);
+});
+
 /** Things only one module does: what, its owner (and any other module allowed), and code that does it */
 const labels = Object.values(LABELS).map((l) => l.replace(".", "\\.")).join("|");
 const OWNED: { what: string; owners: string[]; pattern: RegExp; within?: "web" }[] = [

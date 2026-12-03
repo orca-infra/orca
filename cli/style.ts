@@ -4,8 +4,8 @@ type Format = Parameters<typeof styleText>[0];
 
 /**
  * Styles text for a terminal that shows color (Node's util.styleText, built into Bun); plain when
- * color is off. Only where the command line lays text out: messages stay plain, as the dashboard
- * shows them too
+ * color is off. Only where the command line lays text out (ui/words.ts, the entry point's errors):
+ * the words themselves stay plain, as the log and --json have them
  */
 export const style =
   (color: boolean) =>

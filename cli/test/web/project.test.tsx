@@ -124,6 +124,9 @@ test("forwards: add one, see its address, remove it; a bad port says why", async
   fireEvent.click(within(forwards).getByRole("button", { name: "Forward" }));
   expect(await within(forwards).findByRole("link", { name: "http://3000.app.localhost:7320" })).toBeTruthy();
   expect((port as HTMLInputElement).value).toBe("");
+  // The outcome, in the page's words, links the address
+  const said = (await screen.findByText(/Port 3000 of app opens at/)).closest("p") as HTMLElement;
+  expect(within(said).getByRole("link", { name: "http://3000.app.localhost:7320" }).getAttribute("target")).toBe("_blank");
 
   fireEvent.click(within(forwards).getByRole("button", { name: "Stop forwarding app port 3000" }));
   await gone(() => within(forwards).queryByRole("link", { name: /3000/ }));

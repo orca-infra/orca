@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createApi } from "../../server/api";
 import { pathOf, ROUTES, type Params, type RouteName } from "../../shared/routes";
 import { fakeContext } from "../support/fake";
+import { OUTCOMES } from "../../ui/words";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
 
@@ -61,7 +62,7 @@ test("projects count their open terminals; the detail lists them", async () => {
 test("stopping from the page reports only the outcome: its dialog listed the terminals", async () => {
   const t = setup();
   t.state.containers.push({ name: "orca-app", running: true, image: "sha256:new", labels: { "orca.terminals": "1" }, home: join(t.record, "home"), terminals: ["1|0|1000|bash|host|host"] });
-  expect((await t.call("POST", "/api/projects/app/stop", {})).body).toEqual({ outcome: { text: "Stopped app." }, warnings: [] });
+  expect((await t.call("POST", "/api/projects/app/stop", {})).body).toEqual({ outcome: { kind: "stopped", project: "app" }, warnings: [] });
   expect(t.state.containers[0].running).toBe(false);
 });
 
@@ -69,7 +70,7 @@ test("projects say whether they're kept up; starting one kept up from the page r
   const t = setup();
   t.state.containers.push({ name: "orca-app", image: "sha256:new", labels: { "orca.terminals": "1", "orca.up": "1" }, workspace: t.folder, home: join(t.record, "home") });
   expect((await t.call("GET", "/api/projects")).body[0]).toMatchObject({ keptUp: false });
-  expect((await t.call("POST", "/api/projects/app/up", {})).body).toEqual({ outcome: { text: "app is up: it keeps running, with or without terminals, until orca stop app." }, warnings: [] });
+  expect((await t.call("POST", "/api/projects/app/up", {})).body).toEqual({ outcome: { kind: "up", project: "app" }, warnings: [] });
   expect((await t.call("GET", "/api/projects/app")).body).toMatchObject({ state: "running", keptUp: true });
 });
 
@@ -84,7 +85,10 @@ test("box settings: what it has, where each comes from, what it uses; setting th
     used: "2.1GiB",
     total: { memory: 16 * 1024 ** 3, cpus: 10 },
   });
-  expect((await t.call("POST", "/api/projects/app/settings", { memory: "12g" })).body).toEqual({ outcome: { text: "app now has 12 GB of memory, 4 CPUs (was 8 GB of memory, 4 CPUs)." }, warnings: [] });
+  expect((await t.call("POST", "/api/projects/app/settings", { memory: "12g" })).body).toEqual({
+    outcome: { kind: "resources-set", project: "app", resources: { memory: 12 * 1024 ** 3, cpus: 4 }, was: { memory: 8 * 1024 ** 3, cpus: 4 } },
+    warnings: [],
+  });
   expect((await t.call("GET", "/api/projects/app/settings")).body).toMatchObject({ memory: 12 * 1024 ** 3, own: { memory: "12g" } });
   expect((await t.call("POST", "/api/projects/app/settings", { cpus: "lots" })).status).toBe(400);
 });
@@ -197,7 +201,7 @@ test("delete needs the project's name typed, and passes --home through", async (
   expect(t.state.containers).toHaveLength(1);
   const { status, body } = await t.call("POST", "/api/projects/app/delete", { confirm: "app", home: true });
   expect(status).toBe(200);
-  expect(body.outcome.text).toContain("Deleted");
+  expect(body.outcome).toEqual({ kind: "deleted", project: "app" });
   expect(existsSync(t.record)).toBe(false);
 });
 
@@ -210,7 +214,8 @@ test("info gives the version and the proxy's state", async () => {
 
 test("every route that changes something answers with what it did, so the page always has an outcome to show", async () => {
   const t = setup();
-  // One working request per such route, in an order where each can succeed; a new route needs one here
+  // One working request per such route, in an order where each can succeed; a new route needs one here.
+  // Its outcome is a fact the command line words too (the page's words have their own test)
   const examples: Record<string, { params?: Params; body?: unknown }> = {
     create: { body: { name: "made" } },
     open: { params: { project: "app" } },
@@ -227,7 +232,7 @@ test("every route that changes something answers with what it did, so the page a
   for (const [name, { params, body }] of Object.entries(examples)) {
     const { status, body: result } = await t.call(ROUTES[name as RouteName].method, pathOf(name as RouteName, params), body);
     expect({ name, status }).toEqual({ name, status: 200 });
-    expect({ name, said: Boolean(result.outcome?.text.trim()) }).toEqual({ name, said: true });
+    expect({ name, said: result.outcome?.kind in OUTCOMES }).toEqual({ name, said: true });
   }
 });
 
@@ -236,8 +241,9 @@ test("doctor gives each check with its fix; a failure of orca's machinery comes 
   t.state.containers.push({ name: "orca-app", running: true, labels: { "orca.project": "app", "orca.terminals": "1" }, image: "sha256:x", workspace: t.folder, home: join(t.record, "home"), missing: ["/workspace"] });
   const doctor = await t.call("GET", "/api/doctor");
   expect(doctor.body.status).toBe("fail");
-  expect(doctor.body.checks).toContainEqual({ about: "app's container", status: "fail", text: expect.stringContaining("isn't ready"), fix: expect.stringContaining("orca stop app") });
-  expect(doctor.body.checks).toContainEqual({ about: "Folders from this Mac", status: "pass", text: "missing in 1/1 running containers" });
+  // What each check found, as data: each side words it
+  expect(doctor.body.checks).toContainEqual({ check: "container:ready", status: "fail", finding: { kind: "container-unready", project: "app", problem: { ran: true, missing: [{ target: "/workspace", source: expect.any(String) }] } } });
+  expect(doctor.body.checks).toContainEqual({ check: "file-sharing:folders", status: "pass", finding: { kind: "folders", running: 1, asked: 1, missing: 1 } });
 
   t.state.failing = ["stop orca-app"];
   const failed = await t.call("POST", "/api/projects/app/stop", {});
@@ -245,7 +251,7 @@ test("doctor gives each check with its fix; a failure of orca's machinery comes 
   expect(failed.body.findings).toEqual([]);
   t.state.failing = ["stop orca-app", "info"];
   const down = await t.call("POST", "/api/projects/app/stop", {});
-  expect(down.body.findings).toEqual([{ text: "Docker: it isn't answering.", fix: expect.stringContaining("docker desktop restart") }]);
+  expect(down.body.findings).toEqual([{ check: "docker:engine", status: "fail", finding: { kind: "engine-down" } }]);
   const wrong = await t.call("POST", "/api/projects/nope/stop", {});
   expect(wrong.body.recover).toBeUndefined();
   expect(wrong.body.findings).toBeUndefined();

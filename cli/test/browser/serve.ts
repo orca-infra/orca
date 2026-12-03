@@ -2,6 +2,7 @@
 // browser tests: bun cli/test/browser/serve.ts <port>. Prints its link, with the token.
 import { serve } from "../../server/serve";
 import { world } from "../support/world";
+import { tellWarning } from "../../ui/words";
 
 const ago = (minutes: number) => Date.now() - minutes * 60_000;
 export const PROJECTS = world(
@@ -35,5 +36,5 @@ export const PROJECTS = world(
   { servePort: Number(process.argv[2]) },
 );
 PROJECTS.ctx.say = (line = "") => console.log(line);
-PROJECTS.ctx.warn = (m) => console.log(m.text);
+PROJECTS.ctx.warn = (w) => tellWarning({ say: (l = "") => console.log(l) }, w);
 await serve(PROJECTS.ctx, { open: false });

@@ -36,6 +36,21 @@ test("Open starts a terminal on the Mac and says so", async () => {
   expect(launched[0].join(" ")).toContain("--new");
 });
 
+test("what the doctor's checks find not passing, in the page's own words, with its fix", async () => {
+  const doctor = {
+    status: "fail",
+    checks: [
+      { check: "docker:engine", status: "pass", finding: { kind: "engine", version: "27.0.0", memory: 16 * 1024 ** 3, cpus: 10 } },
+      { check: "container:ready", status: "fail", finding: { kind: "container-unready", project: "app", problem: { ran: true, missing: [{ target: "/workspace", source: "~/dev/app" }] } } },
+    ],
+  };
+  const { screen } = await open("/", [{ name: "app", container: "running" }], { respond: (path) => (path === "/api/doctor" ? Response.json(doctor) : undefined) });
+  const down = await screen.findByRole("status");
+  expect(down.textContent).toContain("✗ app's container: isn't ready: /workspace (~/dev/app on this Mac) isn't there inside it");
+  expect(down.textContent).toContain("Stop app, then open a terminal in it again.");
+  expect(down.textContent).toContain("✓ Docker: version 27.0.0, with 16 GB and 10 CPUs in all");
+});
+
 test("no projects: says how to make one", async () => {
   const { screen } = await open("/", []);
   expect(await screen.findByText("No projects yet.")).toBeTruthy();

@@ -1,6 +1,8 @@
 import { ArrowUpIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Notice } from "../lib/notice";
+import type { CheckView } from "../../shared/views";
+import { finding } from "../lib/words";
 import { STATE_SYMBOL, type State } from "../../shared/project";
 import { ApiFailure } from "../lib/failure";
 import { cn } from "../lib/utils";
@@ -41,13 +43,13 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
         >
           <div className="text-pretty">
             <p>{notice.text}</p>
-            {notice.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{notice.fix}</p>}
+            {notice.fix && <p className="mt-1 text-xs text-muted-foreground">{notice.fix}</p>}
             <Findings found={notice.findings} />
             <Recover lines={notice.recover} />
             {notice.warnings?.map((w, i) => (
               <div key={i} className="mt-2 text-warning">
                 <p>{w.text}</p>
-                {w.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{w.fix}</p>}
+                {w.fix && <p className="mt-1 text-xs text-muted-foreground">{w.fix}</p>}
               </div>
             ))}
           </div>
@@ -82,16 +84,21 @@ export function LoadError({ error }: { error: unknown }) {
 }
 
 /** What the doctor's checks found not passing under a failure of orca's machinery, each with its fix */
-export function Findings({ found }: { found?: { text: string; fix?: string }[] }) {
+export function Findings({ found }: { found?: CheckView[] }) {
   if (!found?.length) return null;
   return (
     <div className="mt-3">
-      {found.map((f, i) => (
-        <div key={i} className={cn("text-warning", i > 0 && "mt-2")}>
-          <p>{f.text}</p>
-          {f.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{f.fix}</p>}
-        </div>
-      ))}
+      {found.map((c, i) => {
+        const f = finding(c);
+        return (
+          <div key={i} className={cn("text-warning", i > 0 && "mt-2")}>
+            <p>
+              {f.about}: {f.text}.
+            </p>
+            {f.fix && <p className="mt-1 text-xs text-muted-foreground">{f.fix}</p>}
+          </div>
+        );
+      })}
     </div>
   );
 }

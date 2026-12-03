@@ -3,6 +3,7 @@ import { NoticeBar, link } from "./components/common";
 import { NoticeProvider } from "./lib/notice";
 import { useDoctor, useInfo, useProjects } from "./lib/api";
 import { cn } from "./lib/utils";
+import { finding } from "./lib/words";
 import { Forwards } from "./screens/Forwards";
 import { Project } from "./screens/project";
 import { Projects } from "./screens/Projects";
@@ -83,22 +84,28 @@ function Down() {
   const down = checks.filter((c) => c.status === "warn" || c.status === "fail");
   return (
     <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", down.length ? "border-warning/50" : "hidden")} role={down.length ? "status" : undefined}>
-      {down.map((c, i) => (
-        <div key={i} className={cn(c.status === "fail" ? "text-destructive" : "text-warning", i > 0 && "mt-2")}>
-          <p>
-            {MARK[c.status]} {c.about}: {c.text}
-          </p>
-          {c.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{c.fix}</p>}
-        </div>
-      ))}
+      {down.map((c, i) => {
+        const f = finding(c);
+        return (
+          <div key={i} className={cn(c.status === "fail" ? "text-destructive" : "text-warning", i > 0 && "mt-2")}>
+            <p>
+              {MARK[c.status]} {f.about}: {f.text}
+            </p>
+            {f.fix && <p className="mt-1 text-xs text-muted-foreground">{f.fix}</p>}
+          </div>
+        );
+      })}
       <details className="mt-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">Every check orca doctor makes</summary>
         <ul className="mt-2 space-y-0.5">
-          {checks.map((c, i) => (
-            <li key={i}>
-              {MARK[c.status]} {c.about}: {c.text}
-            </li>
-          ))}
+          {checks.map((c, i) => {
+            const f = finding(c);
+            return (
+              <li key={i}>
+                {MARK[c.status]} {f.about}: {f.text}
+              </li>
+            );
+          })}
         </ul>
       </details>
     </div>

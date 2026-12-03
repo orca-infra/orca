@@ -239,7 +239,7 @@ dashboard() {
 
   step "stopping from the dashboard stops the real container"
   docker exec orca-demo tmux new-session -d -s 1 sleep 600
-  curl -fs -b orca_token=$token -H 'content-type: application/json' -H 'x-orca: 1' -H "Origin: $U" -X POST -d '{}' $U/api/projects/demo/stop | grep -q "Stopped demo." || fail "stop should say it stopped"
+  curl -fs -b orca_token=$token -H 'content-type: application/json' -H 'x-orca: 1' -H "Origin: $U" -X POST -d '{}' $U/api/projects/demo/stop | grep -q '"kind":"stopped"' || fail "stop should answer that it stopped"
   [ "$(running orca-demo)" = false ] || fail "demo should be stopped"
   kill $serve_pid
 }

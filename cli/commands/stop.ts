@@ -1,17 +1,18 @@
 import { OrcaError } from "../errors";
-import { type Context, type Message } from "../context";
+import { type Context } from "../context";
+import type { Outcome } from "../shared/kinds";
 import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { hasTerminals } from "../compat";
 import { describe, listTerminals } from "../terminals";
 
-/** Stops a project's container, after saying which terminals that ends; its outcome, and whether it's stopped now. */
-export async function stop(ctx: Context, name: string, opts: { yes?: boolean }): Promise<Message & { stopped: boolean }> {
+/** Stops a project's container, after saying which terminals that ends; its outcome. */
+export async function stop(ctx: Context, name: string, opts: { yes?: boolean }): Promise<Extract<Outcome, { kind: "stopped" | "not-running" | "not-stopped" }>> {
   const projects = await loadProjects(ctx);
   const p = projects.find((x) => x.name === name);
   if (!p) throw new OrcaError(`There's no project named "${name}".`, `Projects: ${projects.map((x) => x.name).join(", ") || "none yet"}`);
   if (!p.container?.running) {
-    return { text: `${name} isn't running.`, stopped: true };
+    return { kind: "not-running", project: name };
   }
   const open = hasTerminals(p.container) ? await listTerminals(ctx, p.container.name) : [];
   if (open.length) {
@@ -21,10 +22,10 @@ export async function stop(ctx: Context, name: string, opts: { yes?: boolean }):
     if (!opts.yes) {
       if (!ctx.ask) throw new OrcaError("Stopping needs confirmation, and there's no terminal to ask on.", `Run it with --yes: orca stop ${name} --yes`);
       if (!/^y(es)?$/i.test((await ctx.ask(`Stop ${name}? [y/N] `)).trim())) {
-        return { text: "Not stopped.", stopped: false };
+        return { kind: "not-stopped", project: name };
       }
     }
   }
   await docker(ctx, ["stop", p.container.name]);
-  return { text: `Stopped ${name}.`, stopped: true };
+  return { kind: "stopped", project: name };
 }

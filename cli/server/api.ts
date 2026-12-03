@@ -5,16 +5,17 @@ import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError, stuck } from "../errors";
-import { checkup, findings, healthEvent, notPassing, overall, underFailure } from "../commands/doctor";
+import { checkup, checkViews, healthEvent, notPassing, overall, underFailure } from "../commands/doctor";
 import { recovery } from "../commands/recovery";
-import { tilde, type Context, type Message } from "../context";
+import { tilde, type Context } from "../context";
+import type { Outcome, Warning } from "../shared/kinds";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
 import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
-import type { ActionResult, ApiError, MessageView, ProjectView, SessionView, TerminalView } from "../shared/views";
+import type { ActionResult, ApiError, ProjectView, SessionView, TerminalView } from "../shared/views";
 import { openInTerminal } from "../terminal";
 import { hasTerminals, migrateCommand } from "../compat";
 import { activities, activity, listTerminals, type Activity, type Terminal } from "../terminals";
@@ -37,12 +38,12 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
     doctor: async () => {
-      const outcomes = await checkup(ctx, { projects: "all" }, { openFiles: false });
+      const results = await checkup(ctx, { projects: "all" }, { openFiles: false });
       // Logged when what's down changes, not at every look
-      const down = notPassing(outcomes).map((o) => `${o.about}: ${o.text}`).join("\n");
-      if (down !== lastDown) ctx.log(healthEvent(outcomes));
+      const down = JSON.stringify(checkViews(notPassing(results)));
+      if (down !== lastDown) ctx.log(healthEvent(results));
       lastDown = down;
-      return { status: overall(outcomes), checks: outcomes.map(({ about, status, text, fix }) => ({ about, status, text, ...(fix ? { fix } : {}) })) };
+      return { status: overall(results), checks: checkViews(results) };
     },
     sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {
@@ -54,7 +55,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     create: async ({ body }) => {
       const workspace = makeRecord(ctx, String(body.name ?? ""));
       await openInTerminal(ctx, [opts.orca, "start", workspace]);
-      return done(`Opening ${tilde(ctx, workspace)} in a terminal.`);
+      return done({ kind: "opening-new-project", folder: tilde(ctx, workspace) });
     },
     project: async ({ params }) => {
       const p = await project(params);
@@ -77,17 +78,17 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
         if (typeof session !== "string" || !listSessions(ctx, p.name).some((s) => s.id === session))
           throw new OrcaError(`${p.name} has no session ${String(session)}.`);
         await openInTerminal(ctx, [opts.orca, "start", folder, "--", "claude", "--resume", session]);
-        return done(`Resuming the session in a new terminal.`);
+        return done({ kind: "resuming-session", project: p.name });
       }
       const terminal = body.terminal;
       if (terminal !== undefined) {
         const open = p.container?.running ? await listTerminals(ctx, p.container.name) : [];
         if (typeof terminal !== "string" || !open.some((t) => t.name === terminal)) throw new OrcaError(`${p.name} has no open terminal ${String(terminal)}.`);
         await openInTerminal(ctx, [opts.orca, "start", folder, "--terminal", terminal]);
-        return done(`Attaching to terminal ${terminal} in a window.`);
+        return done({ kind: "attaching-terminal", project: p.name, terminal });
       }
       await openInTerminal(ctx, [opts.orca, "start", folder, "--new"]);
-      return done(`Opening a new terminal in ${p.name}.`);
+      return done({ kind: "opening-terminal", project: p.name });
     },
     up: async ({ params }) => {
       const p = await project(params);
@@ -102,7 +103,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const folder = startable(p);
       if (p.container?.running) throw new OrcaError(`${p.name} is running.`, "Stop it first, then recreate it.");
       await openInTerminal(ctx, [opts.orca, "start", "--fresh", folder]);
-      return done(`Recreating ${p.name} in a terminal.`);
+      return done({ kind: "recreating", project: p.name });
     },
     settings: async ({ params }) => {
       const p = await project(params);
@@ -147,7 +148,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     } catch (e) {
       if (e instanceof NotFound) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 404 });
       // As on the command line: what the doctor's checks find under it, then what to try next
-      const help = stuck(e) ? { findings: findings(await underFailure(ctx, e, { openFiles: false })), recover: recovery(ctx) } : {};
+      const help = stuck(e) ? { findings: checkViews(notPassing(await underFailure(ctx, e, { openFiles: false }))), recover: recovery(ctx) } : {};
       if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix, ...help } satisfies ApiError, { status: 400 });
       return Response.json({ error: String((e as Error)?.message ?? e), ...help } satisfies ApiError, { status: 500 });
     }
@@ -192,14 +193,14 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
   }
 
   /** Runs a command: its outcome, and the warnings it gave on the way (what it says for a terminal stays there) */
-  async function capture(fn: (c: Context) => Promise<Message>): Promise<ActionResult> {
-    const warnings: MessageView[] = [];
-    const { text, fix } = await fn({ ...ctx, say: () => {}, warn: ({ text, fix }) => void warnings.push({ text, fix }), ask: null, choose: null });
-    return { outcome: { text, fix }, warnings };
+  async function capture(fn: (c: Context) => Promise<Outcome>): Promise<ActionResult> {
+    const warnings: Warning[] = [];
+    const outcome = await fn({ ...ctx, say: () => {}, warn: (w) => void warnings.push(w), ask: null, choose: null });
+    return { outcome, warnings };
   }
 }
 
-const done = (text: string): ActionResult => ({ outcome: { text }, warnings: [] });
+const done = (outcome: Outcome): ActionResult => ({ outcome, warnings: [] });
 
 /** The core's session and terminal, as the contract (shared/views.ts) sends them */
 const sessionView = ({ project, id, title, updated }: Session): SessionView => ({ project, id, title, updated });

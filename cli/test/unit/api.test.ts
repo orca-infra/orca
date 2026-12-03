@@ -236,6 +236,24 @@ test("every route that changes something answers with what it did, so the page a
   }
 });
 
+test("health: the light checks for every project, never a command in a container; a project's own run asks its container; each logs only when what's down changes", async () => {
+  const t = setup();
+  t.state.containers.push({ name: "orca-app", running: true, oomKilled: true, labels: { "orca.project": "app", "orca.terminals": "1" }, image: "sha256:x", workspace: t.folder, home: join(t.record, "home"), missing: ["/workspace"] });
+  const execs = () => t.calls.filter((c) => c[0] === "exec" || c[0] === "stats").length;
+  const health = await t.call("GET", "/api/health");
+  expect(execs()).toBe(0);
+  expect(health.body.checks.map((c: { check: string }) => c.check)).not.toContain("container:ready");
+  expect(health.body.checks).toContainEqual({ check: "memory:oom-killed", status: "warn", finding: { kind: "oom-killed", project: "app", running: true } });
+  const page = await t.call("GET", "/api/projects/app/health");
+  expect(execs()).toBeGreaterThan(0);
+  expect(page.body.checks).toContainEqual(expect.objectContaining({ check: "container:ready", status: "fail" }));
+  expect(page.body.checks.map((c: { check: string }) => c.check)).not.toContain("file-sharing:folders");
+  await t.call("GET", "/api/health");
+  await t.call("GET", "/api/projects/app/health");
+  const health_ = readFileSync(join(t.ctx.orcaDir, "logs/orca.log"), "utf8").split("\n").filter((l) => l.includes(" health "));
+  expect(health_).toHaveLength(2);
+});
+
 test("doctor gives each check with its fix; a failure of orca's machinery comes with what the checks find and what to try next, a wrong request without", async () => {
   const t = setup();
   t.state.containers.push({ name: "orca-app", running: true, labels: { "orca.project": "app", "orca.terminals": "1" }, image: "sha256:x", workspace: t.folder, home: join(t.record, "home"), missing: ["/workspace"] });

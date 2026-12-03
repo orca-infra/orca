@@ -48,7 +48,7 @@ export type Outcome =
   | { kind: "opening-terminal"; project: string }
   | { kind: "recreating"; project: string };
 
-/** Something to know even though it worked */
+/** Something to know even though it worked, from the commands the dashboard runs (those only the command line runs warn in cli/context.ts's CliWarning) */
 export type Warning =
   | { kind: "memory-over-docker"; docker: number }
   | { kind: "forward-not-running"; project: string }
@@ -61,21 +61,15 @@ export type Warning =
   /** The container's image and the current one, by when each was built (null when that doesn't tell them apart) */
   | { kind: "image-outdated"; project: string; folder: string; built: { container: string; current: string } | null }
   | { kind: "image-without-terminals" }
-  | { kind: "container-without-terminals"; project: string }
   /** The user's own workspace file, left as it is: the repos it doesn't list, and those it lists that aren't there */
   | { kind: "workspace-file-yours"; file: string; missing: string[]; notThere: string[] }
   /** An optional step failed (failed: what, as the step says it; error, fix: the failure's own) … */
   | { kind: "step-failed"; failed: string; error: string; fix?: string }
   /** … and what going on without it means */
-  | { kind: "step-skipped"; skipping: string }
-  /** What's published couldn't be read, from where */
-  | { kind: "published-unread"; from: string }
-  /** orca image use couldn't remake a project's container: the failure's own words */
-  | { kind: "not-remade"; project: string; error: string; fix?: string }
-  | { kind: "no-browser" };
+  | { kind: "step-skipped"; skipping: string };
 
 /** orca doctor's checks, by their names in `orca doctor --json` (the draft's "component:measurement"), lowest layer first */
-export type CheckName = "docker-desktop:status" | "docker:engine" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "proxy:running";
+export type CheckName = "docker-desktop:status" | "docker:engine" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "memory:oom-killed" | "proxy:running";
 
 /** What a container lacks for a terminal: Docker couldn't run a command in it (what it said), or folders orca mounts aren't there (where they are on the Mac) */
 export type Unready = { ran: false; said: string } | { ran: true; missing: { target: string; source: string }[] };

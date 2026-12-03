@@ -19,6 +19,10 @@ export type Spec = {
   sessions?: { id: string; title: string; updated: number }[];
   /** A container from before project homes, not migrated yet */
   notMigrated?: boolean;
+  /** Linux killed a process in its container for lack of memory (Docker's flag) */
+  oom?: boolean;
+  /** Folders orca mounts that aren't there inside its container */
+  missing?: string[];
 };
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -53,8 +57,10 @@ export function world(specs: Spec[], state: Partial<FakeState> = {}, config: Rec
       // Newest first, in the order given
       startedAt: new Date(1000 * (NOW - i)).toISOString(),
       image: s.outdated ? "sha256:old" : "sha256:new",
-      labels: s.old ? {} : { "orca.terminals": "1", "orca.up": "1" },
+      labels: { "orca.project": s.name, ...(s.old ? {} : { "orca.terminals": "1", "orca.up": "1" }) },
       home,
+      oomKilled: s.oom,
+      missing: s.missing,
       terminals: (s.terminals ?? []).map(([name, command, title, attached]) => `${name}|${attached ? 1 : 0}|${NOW - 60}|${command}|host|${title ?? "host"}`),
     });
   });

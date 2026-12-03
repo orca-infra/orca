@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fireEvent, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { gone, open } from "../support/web";
 
 const row = async (screen: Awaited<ReturnType<typeof open>>["screen"], name: string) =>
@@ -36,19 +36,29 @@ test("Open starts a terminal on the Mac and says so", async () => {
   expect(launched[0].join(" ")).toContain("--new");
 });
 
-test("what the doctor's checks find not passing, in the page's own words, with its fix", async () => {
-  const doctor = {
-    status: "fail",
-    checks: [
-      { check: "docker:engine", status: "pass", finding: { kind: "engine", version: "27.0.0", memory: 16 * 1024 ** 3, cpus: 10 } },
-      { check: "container:ready", status: "fail", finding: { kind: "container-unready", project: "app", problem: { ran: true, missing: [{ target: "/workspace", source: "~/dev/app" }] } } },
-    ],
-  };
-  const { screen } = await open("/", [{ name: "app", container: "running" }], { respond: (path) => (path === "/api/doctor" ? Response.json(doctor) : undefined) });
-  const down = await screen.findByRole("status");
-  expect(down.textContent).toContain("✗ app's container: isn't ready: /workspace (~/dev/app on this Mac) isn't there inside it");
-  expect(down.textContent).toContain("Stop app, then open a terminal in it again.");
-  expect(down.textContent).toContain("✓ Docker: version 27.0.0, with 16 GB and 10 CPUs in all");
+test("one project's finding is a marker on its row, not a banner: the light checks find a process killed for lack of memory", async () => {
+  const { screen } = await open("/", [{ name: "app", container: "running", oom: true }, { name: "web", container: "running" }]);
+  const mark = await within(await row(screen, "app")).findByRole("img", { name: "To look at: app's memory" });
+  expect(mark.getAttribute("title")).toBe("To look at: app's memory");
+  expect(within(await row(screen, "web")).queryByRole("img")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
+test("Docker down is at the top of every page, with its fix", async () => {
+  const { screen } = await open("/", [{ name: "app", container: "running" }], { state: { failing: ["info"] } });
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("✗ Docker: it isn't answering"));
+  expect(screen.getByRole("status").textContent).toContain("docker desktop restart");
+});
+
+test("Run checks runs every check orca doctor makes and shows each", async () => {
+  const { screen, requests } = await open("/", [{ name: "app", container: "running", missing: ["/workspace"] }]);
+  expect(requests.some((r) => r.path === "/api/doctor")).toBe(false);
+  fireEvent.click(await screen.findByRole("button", { name: "Run checks" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => expect(dialog.textContent).toContain("One thing is down"));
+  for (const line of ["✓ Docker: version", "✓ Folders from this Mac: missing in 1 of 1 running containers", "✗ app's container: isn't ready: /workspace", "✓ Memory:", "✓ Forwards proxy: not needed"])
+    expect(dialog.textContent).toContain(line);
+  expect(dialog.textContent).toContain("Stop app, then open a terminal in it again.");
 });
 
 test("no projects: says how to make one", async () => {

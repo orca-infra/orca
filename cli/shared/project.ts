@@ -9,3 +9,6 @@ export const STATE_SYMBOL: Record<State, string> = { running: "●", stopped: "�
 /** What a project name may be: it names its container, network and folder in ~/.orca */
 export const PROJECT_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 export const PROJECT_NAME_RULE = "letters, numbers, “.”, “_” or “-”, starting with a letter or number";
+
+/** The project a finding (or any kind) is about, if it's about one: where the dashboard shows it, and whose it is in the log */
+export const projectOf = (x: { kind: string }): string | undefined => ("project" in x && typeof x.project === "string" ? x.project : undefined);

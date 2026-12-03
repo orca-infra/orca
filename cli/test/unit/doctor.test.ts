@@ -117,10 +117,24 @@ test("the proxy down with forwards fails; a process killed for lack of memory is
 test("scoped to a project, only that project's container is checked, with what's under every project", async () => {
   const boxes = [{ project: "a", missing: ["/workspace"], oom: true }, { project: "b", ran: false, oom: true }];
   const a = await run({ boxes }, { projects: ["a"] });
-  expect(a.filter((x) => projectOf(x.finding)).map((x) => `${x.check} ${projectOf(x.finding)}`)).toEqual(["container:ready a", "memory:utilization a"]);
+  expect(a.filter((x) => projectOf(x.finding)).map((x) => `${x.check} ${projectOf(x.finding)}`)).toEqual(["container:ready a", "memory:oom-killed a"]);
   const none = await run({ boxes }, { projects: [] });
   expect(none.filter((x) => projectOf(x.finding))).toEqual([]);
   expect(by(none, "docker:engine")).toEqual(["pass"]);
+});
+
+test("a light run asks only what Docker and orca already say: no command in a container, no open-file count, no docker stats", async () => {
+  const asked: string[] = [];
+  const f = given({ boxes: [{ project: "a", missing: ["/workspace"], oom: true }] });
+  const watched: Facts = { ...f, readiness: (c) => (asked.push("readiness"), f.readiness(c)), openFiles: () => (asked.push("openFiles"), f.openFiles()), memory: () => (asked.push("memory"), f.memory()) };
+  const light = await checkup(fakeContext().ctx, { projects: "all", cost: "light" }, { openFiles: true }, watched);
+  expect(asked).toEqual([]);
+  expect([...new Set(light.map((r) => r.check))]).toEqual(["docker-desktop:status", "docker:engine", "memory:oom-killed", "proxy:running"]);
+  expect(notPassing(light).map((r) => `${r.check} ${projectOf(r.finding)}`)).toEqual(["memory:oom-killed a"]);
+  // A project's page goes as far as its own container, and no further
+  const page = await checkup(fakeContext().ctx, { projects: ["a"], cost: "each" }, { openFiles: true }, watched);
+  expect(asked).toEqual(["readiness"]);
+  expect(notPassing(page).map((r) => r.check)).toEqual(["container:ready", "memory:oom-killed"]);
 });
 
 test("--json: the IETF draft's vocabulary, a status and checks keyed component:measurement", async () => {

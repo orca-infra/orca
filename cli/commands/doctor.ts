@@ -1,5 +1,5 @@
 import { tilde, type Context, type Places } from "../context";
-import { facts, type Facts, type ProjectContainer } from "../health";
+import { facts, type Facts } from "../health";
 import { CURRENT_IMAGE, PROXY } from "../names";
 import type { Readiness } from "../terminals";
 import type { LogEvent } from "../log";
@@ -7,13 +7,25 @@ import type { CheckName, Finding, Unready } from "../shared/kinds";
 import type { CheckView } from "../shared/views";
 import { checkLines, doctorSummary, tell, worded } from "../ui/words";
 import { concerns } from "../errors";
+import { projectOf } from "../shared/project";
 import { logsAt } from "./recovery";
 
 export type Status = "pass" | "warn" | "fail";
 /** What a check found (a kind and its data, which each side words: shared/kinds.ts), how it stands, and any number it found, with its unit */
 export type Found = { status: Status; finding: Finding; observed?: { value: number; unit: string } };
-/** Which projects a run checks: every one, or those a failure concerns (none: only what's under every project) */
-export type Scope = { projects: "all" | string[] };
+/**
+ * What a check costs to run: light asks only what Docker, Docker Desktop and orca already say
+ * (their state, the container listing), cheap enough for a page that looks every few seconds;
+ * each runs a command in every running container in the scope; heavy looks into every running
+ * container or counts file sharing's open files, whatever the scope.
+ */
+export type Cost = "light" | "each" | "heavy";
+const COSTS: Cost[] = ["light", "each", "heavy"];
+/**
+ * Which checks a run makes: for which projects (every one, or those named: none for only what's
+ * under every project), and up to what cost (every check when not said, as `orca doctor`)
+ */
+export type Scope = { projects: "all" | string[]; cost?: Cost };
 
 /**
  * One check of orca or a system it depends on. Each says what it covers, which checks it stands
@@ -25,6 +37,8 @@ export type Check = {
   name: CheckName;
   /** Checks below it: when one of them fails, this one isn't checked (it couldn't be judged) */
   needs: CheckName[];
+  /** What running it costs: which runs make it */
+  cost: Cost;
   /** What it finds; none when there's nothing here for it to check (say, no Docker Desktop) */
   run: (f: Facts, scope: Scope, ctx: Places) => Promise<Found[]>;
 };
@@ -43,6 +57,7 @@ const runningIn = async (f: Facts, scope: Scope) => (await f.containers()).filte
 export const CHECKS: Check[] = [
   {
     name: "docker-desktop:status",
+    cost: "light",
     needs: [],
     run: async (f) => {
       const desktop = await f.desktop();
@@ -52,6 +67,7 @@ export const CHECKS: Check[] = [
   },
   {
     name: "docker:engine",
+    cost: "light",
     needs: ["docker-desktop:status"],
     run: async (f) => {
       const e = await f.engine();
@@ -62,6 +78,7 @@ export const CHECKS: Check[] = [
   {
     // The only limit judged: as many open files as macOS allows the process is all it can have
     name: "file-sharing:open-files",
+    cost: "heavy",
     needs: ["docker-desktop:status"],
     run: async (f) => {
       const files = await f.openFiles();
@@ -74,6 +91,7 @@ export const CHECKS: Check[] = [
   {
     // None of several running containers having its folders is file sharing itself, not the containers
     name: "file-sharing:folders",
+    cost: "heavy",
     needs: ["docker:engine", "file-sharing:open-files"],
     run: async (f) => {
       const running = (await f.containers()).filter((c) => c.container.running);
@@ -87,6 +105,7 @@ export const CHECKS: Check[] = [
   },
   {
     name: "container:ready",
+    cost: "each",
     needs: ["docker:engine", "file-sharing:folders"],
     run: async (f, scope, ctx) =>
       Promise.all(
@@ -99,20 +118,26 @@ export const CHECKS: Check[] = [
   {
     name: "memory:utilization",
     needs: ["docker:engine"],
-    run: async (f, scope) => {
-      const [e, memory, containers] = await Promise.all([f.engine(), f.memory(), f.containers()]);
+    // docker stats takes a second or two
+    cost: "heavy",
+    run: async (f) => {
+      const [e, memory] = await Promise.all([f.engine(), f.memory()]);
       const used = memory.reduce((sum, m) => sum + m.used, 0);
-      const ran = containers.filter((c: ProjectContainer) => c.container.oomKilled && inScope(scope, c.project));
-      return [
-        { status: "pass", finding: { kind: "memory", containers: memory.length, used, total: e.memory }, observed: { value: used, unit: "bytes" } },
-        // Docker's flag: a process in the container was killed for lack of memory since the container last started.
-        // The kernel counts kills by any OOM killer, so the cause is the container's own limit or Docker's memory as a whole.
-        ...ran.map((c): Found => ({ status: "warn", finding: { kind: "oom-killed", project: c.project, running: c.container.running } })),
-      ];
+      return [{ status: "pass", finding: { kind: "memory", containers: memory.length, used, total: e.memory }, observed: { value: used, unit: "bytes" } }];
     },
   },
   {
+    // Docker's flag: a process in the container was killed for lack of memory since the container last started.
+    // The kernel counts kills by any OOM killer, so the cause is the container's own limit or Docker's memory as a whole.
+    name: "memory:oom-killed",
+    needs: ["docker:engine"],
+    cost: "light",
+    run: async (f, scope) =>
+      (await f.containers()).filter((c) => c.container.oomKilled && inScope(scope, c.project)).map((c): Found => ({ status: "warn", finding: { kind: "oom-killed", project: c.project, running: c.container.running } })),
+  },
+  {
     name: "proxy:running",
+    cost: "light",
     needs: ["docker:engine"],
     run: async (f) => {
       const p = await f.proxy();
@@ -125,13 +150,15 @@ export const CHECKS: Check[] = [
 /** A check's finding, or that it wasn't checked because a check it needs failed: as the dashboard's contract has it, and any number it found */
 export type Result = CheckView & { observed?: Found["observed"] };
 
-/** The project a finding is about, if it's about one */
-export const projectOf = (f: Finding): string | undefined => ("project" in f ? f.project : undefined);
+export { projectOf };
 
-/** Runs the checks for a scope, lowest layer first; the dashboard's run leaves out the open-file count, which takes a while */
+/** The checks a scope makes: those that cost no more than it allows */
+export const checksFor = (scope: Scope, checks: Check[] = CHECKS): Check[] => checks.filter((c) => COSTS.indexOf(c.cost) <= COSTS.indexOf(scope.cost ?? "heavy"));
+
+/** Runs the checks for a scope, lowest layer first; a failure's run leaves out the open-file count, which takes a while */
 export async function checkup(ctx: Context, scope: Scope, opts: { openFiles: boolean }, f: Facts = facts(ctx, opts), checks: Check[] = CHECKS): Promise<Result[]> {
   const results: Result[] = [];
-  for (const check of checks) {
+  for (const check of checksFor(scope, checks)) {
     // A check it needs that failed, or wasn't checked itself
     const below = checks.find((c) => check.needs.includes(c.name) && results.some((r) => r.check === c.name && (r.status === "fail" || r.status === "not checked")));
     if (below) {

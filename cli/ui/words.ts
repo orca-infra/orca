@@ -2,7 +2,7 @@
 // worded for a terminal, terse and scannable, in records over the kinds, so the compiler refuses
 // one left out. The dashboard words the same kinds its own way (web/lib/words.tsx). Color is
 // applied here only, where lines are laid out, and only for meaning.
-import { tilde, type Console, type Mac, type Places } from "../context";
+import { tilde, type CliWarning, type Console, type Mac, type Places } from "../context";
 import { olderFor } from "../compat";
 import { IMAGE_UPDATE, keptBy, stateOf, symbol, tone } from "../present";
 import type { Project } from "../projects";
@@ -68,7 +68,7 @@ export const OUTCOMES: Wording<Outcome, Message> = {
 };
 
 /** Each warning, as the command line says it */
-export const WARNINGS: Wording<Warning, Message> = {
+export const WARNINGS: Wording<Warning | CliWarning, Message> = {
   "memory-over-docker": ({ docker }) => ({ text: `That's more memory than Docker has (${formatMemory(docker)}), so Docker's limit applies.`, fix: "Raise it in Docker Desktop's Settings → Resources." }),
   "forward-not-running": ({ project }) => ({ text: `${project} isn't running; the address works once it is.`, fix: "orca start" }),
   "host-elsewhere": ({ host, url }) => ({ text: `${host} doesn't point at this Mac, so ${url} won't open here yet.`, fix: `Point it here, e.g. with this line in /etc/hosts: 127.0.0.1 ${host}` }),
@@ -102,6 +102,7 @@ export const CHECK_LABELS: Record<CheckName, string> = {
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
   "memory:utilization": "Memory",
+  "memory:oom-killed": "Out of memory",
   "proxy:running": "Forwards proxy",
 };
 
@@ -185,7 +186,7 @@ export function tell(ctx: Says, m: Message, mark = "") {
 export const tellOutcome = (ctx: Says, o: Outcome) => tell(ctx, (OUTCOMES[o.kind] as (o: Outcome) => Message)(o));
 
 /** A warning, as the command line shows it: marked (in yellow, with color), so it reads as one there as on the dashboard */
-export const tellWarning = (ctx: Says, w: Warning) => tell(ctx, (WARNINGS[w.kind] as (w: Warning) => Message)(w), `${style(Boolean(ctx.color))("yellow", "!")} `);
+export const tellWarning = (ctx: Says, w: Warning | CliWarning) => tell(ctx, (WARNINGS[w.kind] as (w: Warning | CliWarning) => Message)(w), `${style(Boolean(ctx.color))("yellow", "!")} `);
 
 /** orca list and orca status with no projects */
 export const NO_PROJECTS = "No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.";

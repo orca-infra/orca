@@ -1,4 +1,20 @@
 import type { Warning } from "./shared/kinds";
+
+/**
+ * What only the command line warns of: from commands the dashboard never runs (orca image,
+ * orca self, orca serve, and a terminal in a container from before terminals, which orca up
+ * refuses). Worded only there (ui/words.ts); the dashboard is sent only shared Warnings.
+ */
+export type CliWarning =
+  | { kind: "container-without-terminals"; project: string }
+  /** What's published couldn't be read, from where */
+  | { kind: "published-unread"; from: string }
+  /** orca image use couldn't remake a project's container: the failure's own words */
+  | { kind: "not-remade"; project: string; error: string; fix?: string }
+  | { kind: "no-browser" };
+const CLI_ONLY: Record<CliWarning["kind"], true> = { "container-without-terminals": true, "published-unread": true, "not-remade": true, "no-browser": true };
+/** Whether a warning is one only the command line gives */
+export const cliOnly = (w: Warning | CliWarning): w is CliWarning => w.kind in CLI_ONLY;
 import { colorFor } from "./style";
 import { createServer } from "node:net";
 import { OrcaError } from "./errors";
@@ -38,8 +54,8 @@ export type Places = {
 export type Console = {
   /** Context for whoever is at this terminal, as the command goes (none: a blank line); the dashboard doesn't show it */
   say: (line?: string) => void;
-  /** Something the user should know even though it worked, as a fact; the command line and the dashboard each word it and show it */
-  warn: (w: Warning) => void;
+  /** Something the user should know even though it worked, as a fact; the command line words it, and the dashboard too when it's a shared Warning */
+  warn: (w: Warning | CliWarning) => void;
   /** Asks a question on the terminal; null when there's no terminal to ask on. */
   ask: ((question: string) => Promise<string>) | null;
   /** Asks a question answered with the arrow keys; resolves to the chosen value, or null if the user quit. Null when there's no terminal. */

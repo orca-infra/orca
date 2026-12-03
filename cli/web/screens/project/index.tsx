@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { useAction, useProject } from "../../lib/api";
 import { ImageUpdate } from "./ImageUpdate";
+import { Problems } from "./Problems";
 import { Terminals } from "./Terminals";
 import { Forwards } from "./Forwards";
 import { BoxSettings } from "./BoxSettings";
@@ -52,6 +53,7 @@ function Detail({ p }: { p: ProjectDetail }) {
         </Button>
       </div>
 
+      <Problems project={p.name} />
       {p.imageUpdate && <ImageUpdate p={p} />}
       <Terminals p={p} />
       <Forwards p={p} />

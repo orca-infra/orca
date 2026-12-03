@@ -22,6 +22,17 @@ test("a running project's terminals: what runs in each, and Attach opens that on
   expect(launched[0].join(" ")).toContain("--terminal 2");
 });
 
+test("a project's own findings are on its page, each with its fix; its container's readiness is asked only there", async () => {
+  const { screen, requests } = await open("/p/app", [{ name: "app", container: "running", oom: true, missing: ["/workspace"] }]);
+  const problems = (await screen.findByRole("heading", { name: "Down" })).closest("section") as HTMLElement;
+  await waitFor(() => expect(problems.textContent).toContain("✗ app's container: isn't ready: /workspace"));
+  expect(problems.textContent).toContain("! app's memory: Linux killed a process in its container for lack of memory since the container started");
+  expect(problems.textContent).toContain("Give it more memory in its box settings");
+  expect(requests.some((r) => r.path === "/api/projects/app/health")).toBe(true);
+  // Not at the top: it's this project's, not everything's
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
 test("New terminal opens one more", async () => {
   const { screen, launched } = await open("/p/app", [{ name: "app", container: "running" }]);
   fireEvent.click(await screen.findByRole("button", { name: /New terminal/ }));

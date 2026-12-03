@@ -5,9 +5,9 @@ import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
 import { OrcaError, stuck } from "../errors";
-import { checkup, checkViews, healthEvent, notPassing, overall, underFailure } from "../commands/doctor";
+import { checkup, checkViews, healthEvent, notPassing, overall, underFailure, type Scope } from "../commands/doctor";
 import { recovery } from "../commands/recovery";
-import { tilde, type Context } from "../context";
+import { cliOnly, tilde, type Context } from "../context";
 import type { Outcome, Warning } from "../shared/kinds";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
@@ -15,7 +15,7 @@ import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-sett
 import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
-import type { ActionResult, ApiError, ProjectView, SessionView, TerminalView } from "../shared/views";
+import type { ActionResult, ApiError, DoctorView, ProjectView, SessionView, TerminalView } from "../shared/views";
 import { openInTerminal } from "../terminal";
 import { hasTerminals, migrateCommand } from "../compat";
 import { activities, activity, listTerminals, type Activity, type Terminal } from "../terminals";
@@ -28,7 +28,16 @@ type Request_<K extends RouteName> = { params: Params; body: BodyOf<K> extends o
 
 /** The dashboard's JSON API over the same core as the command line, answering the routes in shared/routes.ts. Requests are already guarded. */
 export function createApi(ctx: Context, opts: { orca: string; version: string }) {
-  let lastDown = "";
+  /** What each kind of run last found down (by the run: the light one, a project's, every check), so each logs only when that changes */
+  const lastDown = new Map<string, string>();
+  /** Runs the checks for a scope, as the dashboard's contract sends them, logging what they found when what's down changed since this kind of run last looked */
+  async function checks(run: string, scope: Scope): Promise<DoctorView> {
+    const results = await checkup(ctx, scope, { openFiles: true });
+    const down = JSON.stringify(checkViews(notPassing(results)));
+    if (down !== lastDown.get(run)) ctx.log(healthEvent(results));
+    lastDown.set(run, down);
+    return { status: overall(results), checks: checkViews(results) };
+  }
   /** One handler per route; the compiler requires each */
   const HANDLERS: { [K in RouteName]: (r: Request_<K>) => Promise<ResultOf<K>> } = {
     info: async () => ({
@@ -37,14 +46,8 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       ca: { file: tilde(ctx, caFile(ctx)), trust: trustCommand(ctx) },
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
-    doctor: async () => {
-      const results = await checkup(ctx, { projects: "all" }, { openFiles: false });
-      // Logged when what's down changes, not at every look
-      const down = JSON.stringify(checkViews(notPassing(results)));
-      if (down !== lastDown) ctx.log(healthEvent(results));
-      lastDown = down;
-      return { status: overall(results), checks: checkViews(results) };
-    },
+    health: () => checks("light", { projects: "all", cost: "light" }),
+    doctor: () => checks("all", { projects: "all" }),
     sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {
       const projects = await loadProjects(ctx);
@@ -104,6 +107,10 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       if (p.container?.running) throw new OrcaError(`${p.name} is running.`, "Stop it first, then recreate it.");
       await openInTerminal(ctx, [opts.orca, "start", "--fresh", folder]);
       return done({ kind: "recreating", project: p.name });
+    },
+    projectHealth: async ({ params }) => {
+      const p = await project(params);
+      return checks(`project ${p.name}`, { projects: [p.name], cost: "each" });
     },
     settings: async ({ params }) => {
       const p = await project(params);
@@ -195,7 +202,8 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
   /** Runs a command: its outcome, and the warnings it gave on the way (what it says for a terminal stays there) */
   async function capture(fn: (c: Context) => Promise<Outcome>): Promise<ActionResult> {
     const warnings: Warning[] = [];
-    const outcome = await fn({ ...ctx, say: () => {}, warn: (w) => void warnings.push(w), ask: null, choose: null });
+    const outcome = await fn({ ...ctx, say: () => {}, // A command the dashboard runs gives only shared warnings; the command line's own never come here
+      warn: (w) => void (cliOnly(w) || warnings.push(w)), ask: null, choose: null });
     return { outcome, warnings };
   }
 }

@@ -2,7 +2,7 @@ import { fileLog } from "../../log";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Context } from "../../context";
+import { type CliWarning, type Context } from "../../context";
 import type { Outcome, Warning } from "../../shared/kinds";
 import { tellOutcome, tellWarning } from "../../ui/words";
 import type { Docker, Result } from "../../docker";
@@ -273,7 +273,7 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const { docker, calls, attached } = fakeDocker(full);
   const lines: string[] = [];
   /** Each warning given */
-  const warnings: Warning[] = [];
+  const warnings: (Warning | CliWarning)[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
     docker,

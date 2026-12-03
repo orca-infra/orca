@@ -13,7 +13,9 @@ const route =
 
 export const ROUTES = {
   info: route<void, InfoView>()("GET", "/api/info"),
-  /** The doctor's checks, without the open-file count (it takes a while) */
+  /** The light checks (no command in a container, no open-file count), for every project: what's down under all of them, and each one's own; cheap enough to ask often */
+  health: route<void, DoctorView>()("GET", "/api/health"),
+  /** Every check, as orca doctor makes them, the open-file count included: on request, as it takes a while */
   doctor: route<void, DoctorView>()("GET", "/api/doctor"),
   sessions: route<void, SessionView[]>()("GET", "/api/sessions"),
   projects: route<void, ProjectView[]>()("GET", "/api/projects"),
@@ -25,6 +27,8 @@ export const ROUTES = {
   up: route<void, ActionResult>()("POST", "/api/projects/:project/up"),
   stop: route<void, ActionResult>()("POST", "/api/projects/:project/stop"),
   recreate: route<void, ActionResult>()("POST", "/api/projects/:project/recreate"),
+  /** The checks for one project, up to running a command in its container: while its page is open */
+  projectHealth: route<void, DoctorView>()("GET", "/api/projects/:project/health"),
   settings: route<void, BoxSettingsView>()("GET", "/api/projects/:project/settings"),
   setSettings: route<{ memory?: string; cpus?: string }, ActionResult>()("POST", "/api/projects/:project/settings"),
   addForward: route<{ port: string; url?: string }, ActionResult>()("POST", "/api/projects/:project/forwards"),

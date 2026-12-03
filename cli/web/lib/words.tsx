@@ -105,16 +105,12 @@ export const WARNINGS: Wording<Warning, Said> = {
     fix: "Recreate it from its page to switch.",
   }),
   "image-without-terminals": () => ({ text: "This image has no terminals yet.", fix: <Code>orca update, then orca start --fresh</Code> }),
-  "container-without-terminals": ({ project }) => ({ text: `${project}'s container is from before terminals, so its shells end with their window.`, fix: "Recreate it to get them." }),
   "workspace-file-yours": ({ file, missing, notThere }) => ({
     text: `${file} is your own workspace file, so orca leaves it as it is${missing.length ? `; it doesn't list ${missing.join(", ")}` : ""}${notThere.length ? `; it lists ${notThere.join(", ")}, not in the folder` : ""}.`,
     fix: "Edit it yourself, or delete it for orca to write one.",
   }),
   "step-failed": ({ failed, error, fix }) => ({ text: `${failed}: ${error}`, ...(fix ? { fix: <Code>{fix}</Code> } : {}) }),
   "step-skipped": ({ skipping }) => ({ text: skipping }),
-  "published-unread": ({ from }) => ({ text: `What's published couldn't be read from ${from}; are you offline?` }),
-  "not-remade": ({ project, error, fix }) => ({ text: `${project} wasn't remade: ${error}`, ...(fix ? { fix: <Code>{fix}</Code> } : {}) }),
-  "no-browser": () => ({ text: "A browser couldn't be opened." }),
 };
 
 /** What each of the doctor's checks is about */
@@ -125,6 +121,7 @@ export const CHECKS: Record<CheckName, string> = {
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
   "memory:utilization": "Memory",
+  "memory:oom-killed": "Out of memory",
   "proxy:running": "Forwards proxy",
 };
 

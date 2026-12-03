@@ -19,7 +19,8 @@ export const PROJECTS = world(
       ],
     },
     { name: "demo", container: "running", terminals: [["1", "sleep"]] },
-    { name: "idle", container: "running" },
+    // Linux killed a process in it for lack of memory
+    { name: "idle", container: "running", oom: true },
     { name: "old", container: "running", old: true, outdated: true },
     { name: "stopped", container: "stopped" },
     // A long name, as real ones are, with a forward that can't open while it's stopped

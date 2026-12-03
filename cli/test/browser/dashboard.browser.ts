@@ -139,3 +139,31 @@ test("stopping a project from its page: the dialog, then the stopped state", asy
   expect(errors).toEqual([]);
   await close();
 }, 30_000);
+
+test("health: no banner for one project's problem, a marker on its row, its findings on its page, and Run checks shows every check", async () => {
+  const { p, errors, close } = await page(VIEWS[0]);
+  await p.goto(new URL("/app#/", link).href);
+  const idle = p.getByRole("row").filter({ has: p.getByRole("link", { name: "idle", exact: true }) });
+  await expect(idle.getByRole("img", { name: "To look at: idle's memory" })).toBeVisible();
+  // Only the proxy, which has forwards to serve and isn't running, is down under every project
+  await expect(p.getByRole("status")).toHaveText(/Forwards proxy: it isn't running/);
+  await expect(p.getByRole("status")).not.toContainText("idle");
+  await shot(p, "health-row");
+
+  await idle.getByRole("link", { name: "idle", exact: true }).click();
+  const problems = p.getByRole("region", { name: "To look at" });
+  await expect(problems).toContainText("idle's memory: Linux killed a process in its container for lack of memory");
+  await expect(problems).toContainText("Give it more memory in its box settings");
+  await shot(p, "health-project");
+
+  await p.getByRole("button", { name: "Run checks" }).click();
+  const dialog = p.getByRole("dialog");
+  await expect(dialog).toContainText(/things? (is|are) down|Nothing is down/, { timeout: 10_000 });
+  for (const about of ["Docker:", "Folders from this Mac:", "Memory:", "Forwards proxy:", "idle's memory:"]) await expect(dialog).toContainText(about);
+  await p.waitForTimeout(400); // its fade-in, for the picture
+  await shot(p, "health-run-checks");
+  await p.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(errors).toEqual([]);
+  await close();
+}, 30_000);

@@ -76,7 +76,7 @@ test("Docker Desktop not running is below Docker itself", async () => {
 
 test("every running container missing its folders is file sharing itself, so the containers aren't judged one by one", async () => {
   const o = await run({ boxes: [{ project: "a", missing: ["/workspace"] }, { project: "b", missing: ["/workspace"] }] });
-  expect(findings(o)).toEqual([{ text: "Folders from this Mac: no running container has its folders (a, b).", fix: expect.stringMatching(/drop_caches.*docker desktop restart/) }]);
+  expect(findings(o)).toEqual([{ text: "Folders from this Mac: no running container has its folders (a, b).", fix: expect.stringMatching(/--user root .*drop_caches.*docker desktop restart/) }]);
   expect(by(o, "container:ready")).toEqual(["not checked"]);
 });
 

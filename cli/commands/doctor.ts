@@ -43,7 +43,7 @@ export const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, o
  * Docker Desktop's file sharing keeps a Mac file open for every file its VM's Linux has cached
  * (Apple's virtualization framework does); dropping that cache closes them, without a restart
  */
-export const FREE_OPEN_FILES = `Free file sharing's open files: docker run --rm --privileged --entrypoint sh ${CURRENT_IMAGE} -c 'sync; echo 2 > /proc/sys/vm/drop_caches'`;
+export const FREE_OPEN_FILES = `Free file sharing's open files: docker run --rm --privileged --user root --entrypoint sh ${CURRENT_IMAGE} -c 'sync; echo 2 > /proc/sys/vm/drop_caches'`;
 const FREE_FILES = `${FREE_OPEN_FILES}. If that doesn't help: ${RESTART_DOCKER}`;
 
 const inScope = (scope: Scope, project: string) => scope.projects === "all" || scope.projects.includes(project);

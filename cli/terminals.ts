@@ -1,4 +1,3 @@
-import { OrcaError } from "./errors";
 import { tilde, type Places, type Runtime } from "./context";
 import { hasTerminals } from "./compat";
 import { dockerSaid, probe } from "./docker";
@@ -46,18 +45,6 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
  * Whether a running container has what a terminal needs: Docker can run a command in it, and
  * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
  */
-export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: Mounted[]) {
-  const r = await readiness(ctx, container, mounted);
-  ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
-  const problem = notReady(ctx, r);
-  if (problem)
-    throw new OrcaError(
-      `${container} isn't ready: ${problem}.`,
-      `Try: orca stop ${name}, then orca start again. If it still isn't ready, restart Docker Desktop. To work meanwhile: orca fallback`,
-      { stuck: true },
-    );
-}
-
 type Mounted = { source: string; target: string };
 /** Whether Docker could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
 export type Readiness = { ran: boolean; said: string | null; missing: Mounted[] };

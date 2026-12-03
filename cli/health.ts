@@ -89,7 +89,8 @@ export function bytes(text: string): number {
   return Math.round(Number(m[1]) * unit);
 }
 
-async function filesOpen(ctx: Mac): Promise<Health["openFiles"]> {
+/** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted; null off macOS */
+export async function filesOpen(ctx: Mac): Promise<Health["openFiles"]> {
   if (process.platform !== "darwin") return null;
   // By its program's path: macOS cuts process names to 16 characters
   const pids = (await ctx.host(["pgrep", "-f", `(^|/)${SHARING_PROCESS.replaceAll(".", "\\.")}( |$)`])).stdout.split("\n").map((l) => l.trim()).filter((l) => /^\d+$/.test(l));

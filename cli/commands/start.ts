@@ -11,7 +11,9 @@ import { DEPTH, SKIPPED, workspaceFile, type WorkspaceNews } from "../workspace-
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
-import { activity, checkReady, describe, keepUp, listTerminals, nextName } from "../terminals";
+import { activity, describe, keepUp, listTerminals, nextName, notReady, readiness } from "../terminals";
+import { filesOpen } from "../health";
+import { FREE_OPEN_FILES, openFiles, RESTART_DOCKER } from "./status";
 import { shellArgs, terminalArgs } from "../in-container";
 import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
 import { configFile, HOME_HOLDS, homeDir } from "../state";
@@ -277,9 +279,30 @@ async function run(c: Context, path: string, opts: StartOptions): Promise<number
 
 type Started = { name: string; container: string; folder: string };
 
+/**
+ * Refuses a container that lacks what a terminal needs: Docker able to run a command in it, and
+ * the folders orca mounts. When folders are missing, file sharing's open files are counted then
+ * and there: running out of them is what makes folders vanish (Apple's virtualization framework
+ * keeps a Mac file open per file the VM has cached).
+ */
+async function checkReady(ctx: Context, name: string, container: string, folder: string) {
+  const r = await readiness(ctx, container, mounts({ folder, home: homeDir(ctx, name) }));
+  ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
+  const problem = notReady(ctx, r);
+  if (!problem) return;
+  const restart = `orca stop ${name}, then orca start again. If it still isn't ready: ${RESTART_DOCKER}. To work meanwhile: orca fallback`;
+  if (!r.missing.length) throw new OrcaError(`${container} isn't ready: ${problem}.`, `Try: ${restart}`, { stuck: true });
+  const files = await filesOpen(ctx);
+  throw new OrcaError(
+    `${container} isn't ready: ${problem}.${files ? ` Docker's file sharing: ${openFiles(files)}.` : ""}`,
+    `${FREE_OPEN_FILES}. If that doesn't help: ${restart}`,
+    { stuck: true },
+  );
+}
+
 /** Marks a started container to keep running, terminals or not, until it's stopped. */
 async function up(ctx: Context, { name, container, folder }: Started): Promise<Message> {
-  await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
+  await checkReady(ctx, name, container, folder);
   if (!(await keepUp(ctx, container)))
     throw new OrcaError(`${container} couldn't be marked to keep running.`, `Recreate it (keeps the folder and the home): orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
   return { text: `${name} is up: it keeps running, with or without terminals, until orca stop ${name}.` };
@@ -287,7 +310,7 @@ async function up(ctx: Context, { name, container, folder }: Started): Promise<M
 
 /** Attaches this window to a terminal: the one asked for, a new one, or one the user picks. */
 async function openTerminal(ctx: Context, { name, container, folder }: Started, opts: StartOptions): Promise<number> {
-  await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
+  await checkReady(ctx, name, container, folder);
   const open = await listTerminals(ctx, container);
   let pick = opts.terminal ?? null;
   if (!pick && !opts.new && !opts.command && open.length && ctx.choose) {

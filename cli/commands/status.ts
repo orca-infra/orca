@@ -9,12 +9,13 @@ import { logsAt } from "./recovery";
 /** What's plainly true now, as lines; and what's down, each with the restart for its layer, the lowest layer first */
 export type Report = { facts: string[]; problems: Message[] };
 
-const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, or quit it and open it again";
+export const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, or quit it and open it again";
 /**
  * Docker Desktop's file sharing keeps a Mac file open for every file its VM's Linux has cached
  * (Apple's virtualization framework does); dropping that cache closes them, without a restart
  */
-const FREE_FILES = `Free its open files: docker run --rm --privileged --entrypoint sh ${CURRENT_IMAGE} -c 'sync; echo 2 > /proc/sys/vm/drop_caches'. If that doesn't help: ${RESTART_DOCKER}`;
+export const FREE_OPEN_FILES = `Free file sharing's open files: docker run --rm --privileged --entrypoint sh ${CURRENT_IMAGE} -c 'sync; echo 2 > /proc/sys/vm/drop_caches'`;
+const FREE_FILES = `${FREE_OPEN_FILES}. If that doesn't help: ${RESTART_DOCKER}`;
 
 /** Status's facts and problems; the dashboard's leave out the open-file count, which takes a while */
 export async function report(ctx: Context, opts: { openFiles: boolean }): Promise<{ health: Health; report: Report }> {
@@ -32,14 +33,12 @@ export function describe(ctx: Places, h: Health): Report {
     return { facts, problems };
   }
   const total = h.engine.memory ?? 0;
-  const n = (x: number) => x.toLocaleString("en-US");
   facts.push(`Docker: ${h.engine.version ?? "answering"}${total ? `, ${formatMemory(total)} and ${h.engine.cpus} CPUs in all` : ""}`);
   const used = h.memory.reduce((sum, m) => sum + m.used, 0);
   facts.push(`Docker's containers (orca's and any others): ${h.memory.length} running, using ${formatMemory(used)}${total ? ` of ${formatMemory(total)}` : ""}`);
   const files = h.openFiles && "count" in h.openFiles ? h.openFiles : null;
-  if (files) facts.push(`Docker's file sharing (${files.process}): ${n(files.count)} files open${files.max ? `, ${Math.round((100 * files.count) / files.max)}% of the ${n(files.max)} macOS allows a process` : ""}`);
-  else if (h.openFiles && "unknown" in h.openFiles) facts.push(`Docker's file sharing: its open files can't be counted (${h.openFiles.unknown})`);
-  if (files?.max && files.count >= files.max) problems.push({ text: `Docker's file sharing has as many files open as macOS allows a process (${n(files.max)}).`, fix: FREE_FILES });
+  if (h.openFiles) facts.push(`Docker's file sharing: ${openFiles(h.openFiles)}`);
+  if (files && atLimit(files)) problems.push({ text: `Docker's file sharing has as many files open as macOS allows a process (${n(files.max!)}).`, fix: FREE_FILES });
 
   // Each running project's container: whether Docker can run a command in it, and its folders from the Mac
   const running = h.sharing.length;
@@ -60,6 +59,16 @@ export function describe(ctx: Places, h: Health): Report {
   }
   return { facts, problems };
 }
+
+type OpenFiles = NonNullable<Health["openFiles"]>;
+const n = (x: number) => x.toLocaleString("en-US");
+const atLimit = (f: OpenFiles) => "count" in f && f.max !== null && f.count >= f.max;
+
+/** File sharing's open files as a clause: how many, of macOS's maximum, or why they can't be counted */
+export const openFiles = (f: OpenFiles) =>
+  "count" in f
+    ? `${n(f.count)} files open (${f.process})${f.max ? `, ${Math.round((100 * f.count) / f.max)}% of the ${n(f.max)} macOS allows a process${atLimit(f) ? ": at the limit, so it can't open any more" : ""}` : ""}`
+    : `its open files can't be counted (${f.unknown})`;
 
 /** What status found, as numbers and states for the log */
 export const healthEvent = (h: Health): LogEvent => ({

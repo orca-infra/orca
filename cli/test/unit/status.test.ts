@@ -24,7 +24,7 @@ test("nothing down: the facts, and no problems", () => {
   const r = describe(P, healthy);
   expect(r.problems).toEqual([]);
   expect(r.facts.join("\n")).toContain("Folders from this Mac: there in all 2 running that could be asked");
-  expect(r.facts.join("\n")).toContain("900 files open, 0% of the 245,760 macOS allows a process");
+  expect(r.facts.join("\n")).toContain("900 files open (com.docker.virtualization), 0% of the 245,760 macOS allows a process");
 });
 
 test("Docker not answering is the one problem: nothing above it can be judged", () => {
@@ -95,4 +95,9 @@ test("a failure of orca's machinery is stuck, so the ways to get going again app
   expect(stuck(failed)).toBe(true);
   expect(stuck(new OrcaError("There's no project named x."))).toBe(false);
   expect(stuck(new Error("unforeseen"))).toBe(true);
+});
+
+test("open files at macOS's limit are said to be at it", () => {
+  const r = describe(P, { ...healthy, openFiles: { process: "p", count: 122880, max: 122880 } });
+  expect(r.facts).toContainEqual("Docker's file sharing: 122,880 files open (p), 100% of the 122,880 macOS allows a process: at the limit, so it can't open any more");
 });

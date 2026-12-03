@@ -11,7 +11,8 @@ import { DEPTH, SKIPPED, workspaceFile, type WorkspaceNews } from "../workspace-
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
-import { activity, checkReady, describe, keepUp, listTerminals, nextName } from "../terminals";
+import { activity, describe, keepUp, listTerminals, nextName, readiness } from "../terminals";
+import { notReady } from "./doctor";
 import { shellArgs, terminalArgs } from "../in-container";
 import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
 import { configFile, HOME_HOLDS, homeDir } from "../state";
@@ -277,9 +278,20 @@ async function run(c: Context, path: string, opts: StartOptions): Promise<number
 
 type Started = { name: string; container: string; folder: string };
 
+/**
+ * Refuses a container that lacks what a terminal needs: Docker able to run a command in it, and
+ * the folders orca mounts. Why is the doctor's to find: the failure is stuck, and concerns this project.
+ */
+async function checkReady(ctx: Context, name: string, container: string, folder: string) {
+  const r = await readiness(ctx, container, mounts({ folder, home: homeDir(ctx, name) }));
+  ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
+  const problem = notReady(ctx, r);
+  if (problem) throw new OrcaError(`${container} isn't ready: ${problem}.`, `Try: orca stop ${name}, then orca start again. To work meanwhile: orca fallback`, { stuck: true, project: name });
+}
+
 /** Marks a started container to keep running, terminals or not, until it's stopped. */
 async function up(ctx: Context, { name, container, folder }: Started): Promise<Message> {
-  await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
+  await checkReady(ctx, name, container, folder);
   if (!(await keepUp(ctx, container)))
     throw new OrcaError(`${container} couldn't be marked to keep running.`, `Recreate it (keeps the folder and the home): orca stop ${name}, then orca start --fresh ${tilde(ctx, folder)}`);
   return { text: `${name} is up: it keeps running, with or without terminals, until orca stop ${name}.` };
@@ -287,7 +299,7 @@ async function up(ctx: Context, { name, container, folder }: Started): Promise<M
 
 /** Attaches this window to a terminal: the one asked for, a new one, or one the user picks. */
 async function openTerminal(ctx: Context, { name, container, folder }: Started, opts: StartOptions): Promise<number> {
-  await checkReady(ctx, name, container, mounts({ folder, home: homeDir(ctx, name) }));
+  await checkReady(ctx, name, container, folder);
   const open = await listTerminals(ctx, container);
   let pick = opts.terminal ?? null;
   if (!pick && !opts.new && !opts.command && open.length && ctx.choose) {

@@ -2,6 +2,14 @@
 
 What people using Orca should know, newest first: anything they have to do (marked **Action needed**), changes they'd notice, and new things worth knowing about. Everything else is in the git history. `orca update` links here; updating Orca in a project (`/install-orca`) shows the entries since that project's last update.
 
+## 2026-12-02
+
+- `orca doctor` checks orca and what it depends on, lowest layer first: Docker Desktop, Docker, the Mac's file sharing (how many files Docker's file-sharing process has open, of the most macOS allows a process, and whether running containers have their folders), each running project's container, memory (any process that ran out), and the forwards proxy. One line per check, marked ✓, ! (to look at) or ✗ (down), with how to fix anything not passing; what stands on something down is marked not checked. When file sharing is what's down, it first says how to free its open files without restarting Docker Desktop: Apple's virtualization framework keeps a file open for every file the VM has cached, and dropping that cache closes them. `orca doctor --json` gives the same in the format of the IETF draft for health checks (`application/health+json`). The dashboard shows what isn't passing at the top. It exits 1 when something is down, so scripts can act on it.
+- `orca status` is new: what orca has running, each project's state (kept up, terminals open, memory used), the forwards and whether the proxy runs, and how much memory orca's containers use of Docker's. `orca list` stays the plain list, for scripts.
+- When `orca start` finds a container isn't ready (its folders from the Mac missing, or Docker unable to run a command in it), and whenever orca's own machinery fails, the error comes with what `orca doctor`'s checks find under it (and in that project's container), on the command line and the dashboard.
+- When orca's own machinery fails (Docker, a container), rather than the request, the error comes with what to try next, in order: restart what's down, refresh (`orca update`, `orca start --fresh`), then go back or around (`orca image use previous`, `orca self use previous`, `orca fallback`). `orca --help` starts with the same.
+- orca keeps a log of what it did: each project's in `~/.orca/projects/<project>/orca.log`, and the rest in `~/.orca/logs/orca.log`. It records orca's commands by name, and the Docker calls that changed something or failed (by name, with the exit code and time); never Docker's words, nor anything from inside a container, its ports or their traffic.
+
 ## 2026-11-24
 
 - Before opening a terminal, `orca start` checks the container has what it needs: Docker can run a command in it, and the folders orca mounts from the Mac are there. If not, it says what's missing and what to try, instead of listing Docker's error as a terminal. A failing `docker` command now always shows what Docker said.

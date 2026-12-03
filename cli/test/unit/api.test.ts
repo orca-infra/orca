@@ -230,3 +230,23 @@ test("every route that changes something answers with what it did, so the page a
     expect({ name, said: Boolean(result.outcome?.text.trim()) }).toEqual({ name, said: true });
   }
 });
+
+test("doctor gives each check with its fix; a failure of orca's machinery comes with what the checks find and what to try next, a wrong request without", async () => {
+  const t = setup();
+  t.state.containers.push({ name: "orca-app", running: true, labels: { "orca.project": "app", "orca.terminals": "1" }, image: "sha256:x", workspace: t.folder, home: join(t.record, "home"), missing: ["/workspace"] });
+  const doctor = await t.call("GET", "/api/doctor");
+  expect(doctor.body.status).toBe("fail");
+  expect(doctor.body.checks).toContainEqual({ about: "app's container", status: "fail", text: expect.stringContaining("isn't ready"), fix: expect.stringContaining("orca stop app") });
+  expect(doctor.body.checks).toContainEqual({ about: "Folders from this Mac", status: "pass", text: "missing in 1 of 1 running" });
+
+  t.state.failing = ["stop orca-app"];
+  const failed = await t.call("POST", "/api/projects/app/stop", {});
+  expect(failed.body.recover[0]).toBe("To get going again, in order:");
+  expect(failed.body.findings).toEqual([]);
+  t.state.failing = ["stop orca-app", "info"];
+  const down = await t.call("POST", "/api/projects/app/stop", {});
+  expect(down.body.findings).toEqual([{ text: "Docker: it isn't answering.", fix: expect.stringContaining("docker desktop restart") }]);
+  const wrong = await t.call("POST", "/api/projects/nope/stop", {});
+  expect(wrong.body.recover).toBeUndefined();
+  expect(wrong.body.findings).toBeUndefined();
+});

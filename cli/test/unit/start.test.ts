@@ -308,7 +308,9 @@ test("a container Docker can't run a command in isn't opened: it says it isn't r
   t.state.containers.push({ name: "orca-app", running: true, labels: TU, workspace: dir, home: homeOf(t), terminals: [term("1")], refusesExec: true });
   await expect(start(t.ctx, dir, {})).rejects.toMatchObject({
     message: expect.stringContaining("orca-app isn't ready: Docker couldn't run a command in it (OCI runtime exec failed"),
-    fix: "Try: orca stop app, then orca start again. If it still isn't ready, restart Docker Desktop. To work meanwhile: orca fallback",
+    fix: "Try: orca stop app, then orca start again. To work meanwhile: orca fallback",
+    // What the doctor's checks find comes with it, under this project's container
+    opts: { stuck: true, project: "app" },
   });
   expect(t.attached).toHaveLength(0);
 });
@@ -319,6 +321,7 @@ test("a container without a folder orca mounts in it isn't opened, saying which 
   t.state.containers.push({ name: "orca-app", running: true, labels: TU, workspace: dir, home: homeOf(t), missing: ["/home/node"] });
   await expect(start(t.ctx, dir, {})).rejects.toMatchObject({
     message: expect.stringContaining("orca-app isn't ready: /home/node (~/.orca/projects/app/home on this Mac) isn't there inside it"),
+    opts: { stuck: true, project: "app" },
   });
   expect(t.attached).toHaveLength(0);
 });

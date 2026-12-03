@@ -16,11 +16,13 @@ export type Container = {
   /** Its resources: memory in bytes and CPUs, 0 for no limit */
   memory: number;
   cpus: number;
+  /** A process in it ran out of memory (Docker's own flag) */
+  oomKilled: boolean;
 };
 
 type Inspected = {
   Name: string;
-  State: { Running: boolean; StartedAt: string };
+  State: { Running: boolean; StartedAt: string; OOMKilled?: boolean };
   Image: string;
   Config: { Labels: Record<string, string> | null };
   Mounts: { Source: string; Destination: string }[];
@@ -43,6 +45,7 @@ export function parseContainer(c: Inspected): Container {
     networks: Object.keys(c.NetworkSettings?.Networks ?? {}),
     memory: c.HostConfig?.Memory ?? 0,
     cpus: (c.HostConfig?.NanoCpus ?? 0) / 1e9,
+    oomKilled: c.State.OOMKilled === true,
   };
 }
 

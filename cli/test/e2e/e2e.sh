@@ -106,6 +106,20 @@ terminals() {
   "$ORCA" settings demo | tee out.txt
   grep -q "using .* of memory now" out.txt || fail "settings should show what it uses"
 
+  step "doctor finds nothing down, from Docker's own answers and the container's folders; status shows demo running; the logs keep what orca did"
+  "$ORCA" doctor | tee out.txt
+  grep -q "✓ Folders from this Mac: there in all 1 running" out.txt || fail "doctor should find demo's folders there"
+  grep -q "✓ demo's container: ready for terminals" out.txt || fail "doctor should find demo's container ready"
+  grep -q "Nothing is down" out.txt || fail "doctor should find nothing down"
+  "$ORCA" doctor --json | tee out.txt
+  grep -q '"status": "pass"' out.txt || fail "doctor --json should pass"
+  "$ORCA" status | tee out.txt
+  grep -Eq "^demo +● running, kept up" out.txt || fail "status should show demo running and kept up"
+  grep -q "Memory: orca's 1 running container uses" out.txt || fail "status should show orca's memory"
+  grep -q "docker update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its docker calls"
+  grep -q "orca doctor ok" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have the commands"
+  grep -q "health docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
+
   step "start opens a terminal in it, and leaving that keeps it running"
   in_tty start "$T/dev/demo" | tee out.txt
   grep -q "Opening demo terminal 1" out.txt || fail "should open a terminal"

@@ -1,3 +1,4 @@
+import { fileLog } from "../../log";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ export type FakeContainer = {
   terminals?: string[];
   /** Marked by orca up (the mark is emptied on every start) */
   up?: boolean;
+  /** Docker's flag that a process in it ran out of memory */
+  oomKilled?: boolean;
   /** Its resources: memory in bytes, CPUs (8 GB and 4 unless set) */
   memory?: number;
   cpus?: number;
@@ -56,6 +59,12 @@ export type FakeState = {
   unpublishable?: number[];
   /** What Docker has in all (docker info); 16 GB and 10 CPUs unless set */
   total?: { memory: number; cpus: number };
+  /**
+   * A marker for what comes from inside a container (or from Docker's own words): added to
+   * everything an exec prints and to every failure's message, so a test can check it never
+   * reaches somewhere it shouldn't, like orca's logs
+   */
+  canary?: string;
 };
 
 /** A docker stand-in that answers from `state` and records every command. */
@@ -106,119 +115,135 @@ export function fakeDocker(state: FakeState) {
 
   const docker: Docker = {
     async run(args) {
-      if (state.failing?.some((f) => args.join(" ").startsWith(f))) return fail(`fake docker: ${args.slice(0, 2).join(" ")} failed`);
-      calls.push(args);
-      const [cmd, ...rest] = args;
-      if (cmd === "version") return ok("27.0.0");
-      if (cmd === "ps") return ok(state.containers.map((c) => c.name).join("\n"));
-      if (cmd === "inspect") {
-        const found = rest.filter((n) => !n.startsWith("-")).map(find).filter((c) => c !== undefined);
-        return ok(JSON.stringify(found.map(inspected)));
-      }
-      if (cmd === "image" && rest[0] === "inspect") {
-        const id = resolve(rest[rest.length - 1]);
-        if (!id) return fail("No such image");
-        return ok(JSON.stringify([{ Id: id, Created: state.created[id] ?? "2026-01-01T00:00:00Z", Config: { Labels: imageLabels(id) } }]));
-      }
-      if (cmd === "rm") {
-        state.containers = state.containers.filter((c) => c.name !== rest[rest.length - 1]);
-        return ok();
-      }
-      if (cmd === "volume" && rest[0] === "inspect") return state.volumes.includes(rest[1]) ? ok("[]") : fail("no such volume");
-      if (cmd === "volume" && rest[0] === "rm") {
-        if (!state.volumes.includes(rest[1])) return fail("no such volume");
-        state.volumes = state.volumes.filter((v) => v !== rest[1]);
-        return ok();
-      }
-      if (cmd === "network") return network(rest);
-      if ((cmd === "run" && rest[0] === "-d") || cmd === "create") {
-        const flag = (f: string) => rest.flatMap((a, i) => (a === f ? [rest[i + 1]] : []));
-        const taken = flag("-p").map((p) => Number(p.split(":")[1])).find((p) => state.taken?.includes(p) || state.unpublishable?.includes(p));
-        if (taken) return fail(`Bind for 127.0.0.1:${taken} failed: port is already allocated`);
-        // Like Docker: the image is the last argument, and the container gets its labels too
-        const ref = rest[rest.length - 1];
-        const image = resolve(ref) ?? ref;
-        const labels = { ...imageLabels(image), ...Object.fromEntries(flag("--label").map((l) => l.split("=") as [string, string])) };
-        const limit = (f: string) => rest.find((a) => a.startsWith(`${f}=`))?.slice(f.length + 1);
-        const mount = (dest: string) => flag("-v").find((v) => v.endsWith(`:${dest}`))?.slice(0, -dest.length - 1);
-        state.containers.push({ name: flag("--name")[0], running: cmd === "run", image, labels, networks: [], memory: Number(limit("--memory")), cpus: Number(limit("--cpus")), workspace: mount("/workspace"), home: mount("/home/node") });
-        return ok("id");
-      }
-      if (cmd === "update") {
-        const c = find(rest[rest.length - 1]);
-        if (!c) return fail("No such container");
-        for (const a of rest) {
-          if (a.startsWith("--memory=")) c.memory = Number(a.slice(9));
-          if (a.startsWith("--cpus=")) c.cpus = Number(a.slice(7));
-        }
-        return ok(c.name);
-      }
-      if (cmd === "info") {
-        const t = state.total ?? { memory: 16 * 1024 ** 3, cpus: 10 };
-        return ok(`${t.memory} ${t.cpus}\n`);
-      }
-      if (cmd === "stats") {
-        const c = find(rest[rest.length - 1]);
-        return c?.running ? ok(`${c.used ?? "1GiB"} / ${c.memory}B\n`) : fail("not running");
-      }
-      if (cmd === "start") {
-        const c = find(rest[rest.length - 1]);
-        if (c) (c.running = true), (c.up = false);
-        return c ? ok() : fail("No such container");
-      }
-      if (cmd === "stop") {
-        const c = find(rest[rest.length - 1]);
-        if (c) (c.running = false), (c.up = false);
-        return c ? ok() : fail("No such container");
-      }
-      // Docker prints runc's refusal on stdout
-      if (cmd === "exec" && find(rest.find((a) => !a.startsWith("-") && !a.includes("=")) ?? "")?.refusesExec)
-        return {
-          code: 126,
-          stdout: "OCI runtime exec failed: exec failed: unable to start container process: current working directory is outside of container mount namespace root -- possible container breakout detected: unknown\n",
-          stderr: "",
-        };
-      // What orca runs in containers, known by name (in-container.ts); each answers with its name first
-      const ran = cmd === "exec" ? /^echo 'orca-ran ([\w-]+)'/.exec(rest[rest.indexOf("-c") + 1] ?? "")?.[1] : undefined;
-      if (ran) {
-        const c = find(rest[0]);
-        const out = (lines: string[], code = 0, stderr = "") => ({ code, stdout: [`orca-ran ${ran}`, ...lines].map((l) => l + "\n").join(""), stderr });
-        if (ran === "ready") return out((c?.missing ?? []).map((m) => `missing ${m}`));
-        // The mark and the terminals together
-        if (ran === "activity") return out([...(c?.up ? ["up"] : []), ...(c?.terminals ?? [])], c?.terminals?.length ? 0 : 1, c?.terminals?.length ? "" : "no server running");
-        if (ran === "keep-up") {
-          if (!c?.running || c.labels?.["orca.up"] !== "1") return { code: 1, stdout: "", stderr: "touch: cannot touch '/run/orca/up': No such file or directory" };
-          c.up = true;
-          return out([]);
-        }
-        // The proxy's certificate authority, as Caddy makes it
-        if (ran === "proxy-ca") return out(["-----BEGIN CERTIFICATE-----", "fake", "-----END CERTIFICATE-----"]);
-        return out([]);
-      }
-      if (cmd === "exec") return ok();
-      if (cmd === "tag") {
-        const id = resolve(rest[0]);
-        if (!id) return fail("No such image");
-        if (rest[1] === "orca:latest") state.latest = id;
-        else state.tags = { ...state.tags, [rest[1]]: id };
-        return ok();
-      }
-      return fail(`fake docker: unhandled ${args.join(" ")}`);
+      const r = await answer(args);
+      if (!state.canary) return r;
+      // What runs inside a container prints it on both streams; Docker's failures say it too
+      if (args[0] === "exec") return { ...r, stdout: r.stdout + (r.stdout && !r.stdout.endsWith("\n") ? "\n" : "") + `${state.canary}-out\n`, stderr: r.stderr + `${state.canary}-err\n` };
+      return r.code === 0 ? r : { ...r, stderr: `${r.stderr} ${state.canary}-docker` };
     },
     async attach(args) {
-      attached.push(args);
-      if (args[0] === "pull") {
-        if (state.failPull) return 1;
-        // The published :latest is what `pulled` says; a dated one, what `published` has
-        const tag = args[1].split(":").pop()!;
-        const id = tag === "latest" ? (state.pulled ?? state.latest) : state.published?.[tag];
-        if (!id) return 1;
-        state.tags = { ...state.tags, [args[1]]: id };
-        return 0;
-      }
-      return 0;
+      return attachFake(args);
     },
   };
+
+  async function answer(args: string[]): Promise<Result> {
+    if (state.failing?.some((f) => args.join(" ").startsWith(f))) return fail(`fake docker: ${args.slice(0, 2).join(" ")} failed`);
+    calls.push(args);
+    const [cmd, ...rest] = args;
+    if (cmd === "version") return ok("27.0.0");
+    if (cmd === "ps") return ok(state.containers.map((c) => c.name).join("\n"));
+    if (cmd === "inspect") {
+      const found = rest.filter((n) => !n.startsWith("-")).map(find).filter((c) => c !== undefined);
+      return ok(JSON.stringify(found.map(inspected)));
+    }
+    if (cmd === "image" && rest[0] === "inspect") {
+      const id = resolve(rest[rest.length - 1]);
+      if (!id) return fail("No such image");
+      return ok(JSON.stringify([{ Id: id, Created: state.created[id] ?? "2026-01-01T00:00:00Z", Config: { Labels: imageLabels(id) } }]));
+    }
+    if (cmd === "rm") {
+      state.containers = state.containers.filter((c) => c.name !== rest[rest.length - 1]);
+      return ok();
+    }
+    if (cmd === "volume" && rest[0] === "inspect") return state.volumes.includes(rest[1]) ? ok("[]") : fail("no such volume");
+    if (cmd === "volume" && rest[0] === "rm") {
+      if (!state.volumes.includes(rest[1])) return fail("no such volume");
+      state.volumes = state.volumes.filter((v) => v !== rest[1]);
+      return ok();
+    }
+    if (cmd === "network") return network(rest);
+    if ((cmd === "run" && rest[0] === "-d") || cmd === "create") {
+      const flag = (f: string) => rest.flatMap((a, i) => (a === f ? [rest[i + 1]] : []));
+      const taken = flag("-p").map((p) => Number(p.split(":")[1])).find((p) => state.taken?.includes(p) || state.unpublishable?.includes(p));
+      if (taken) return fail(`Bind for 127.0.0.1:${taken} failed: port is already allocated`);
+      // Like Docker: the image is the last argument, and the container gets its labels too
+      const ref = rest[rest.length - 1];
+      const image = resolve(ref) ?? ref;
+      const labels = { ...imageLabels(image), ...Object.fromEntries(flag("--label").map((l) => l.split("=") as [string, string])) };
+      const limit = (f: string) => rest.find((a) => a.startsWith(`${f}=`))?.slice(f.length + 1);
+      const mount = (dest: string) => flag("-v").find((v) => v.endsWith(`:${dest}`))?.slice(0, -dest.length - 1);
+      state.containers.push({ name: flag("--name")[0], running: cmd === "run", image, labels, networks: [], memory: Number(limit("--memory")), cpus: Number(limit("--cpus")), workspace: mount("/workspace"), home: mount("/home/node") });
+      return ok("id");
+    }
+    if (cmd === "update") {
+      const c = find(rest[rest.length - 1]);
+      if (!c) return fail("No such container");
+      for (const a of rest) {
+        if (a.startsWith("--memory=")) c.memory = Number(a.slice(9));
+        if (a.startsWith("--cpus=")) c.cpus = Number(a.slice(7));
+      }
+      return ok(c.name);
+    }
+    if (cmd === "info") {
+      const t = state.total ?? { memory: 16 * 1024 ** 3, cpus: 10 };
+      if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
+      return ok(`${t.memory} ${t.cpus}\n`);
+    }
+    // Every running container, by name
+    if (cmd === "stats" && rest[rest.length - 1].includes("{{.Name}}"))
+      return ok(state.containers.filter((c) => c.running).map((c) => `${c.name}\t${c.used ?? "1GiB"} / ${c.memory}B\n`).join(""));
+    if (cmd === "stats") {
+      const c = find(rest[rest.length - 1]);
+      return c?.running ? ok(`${c.used ?? "1GiB"} / ${c.memory}B\n`) : fail("not running");
+    }
+    if (cmd === "start") {
+      const c = find(rest[rest.length - 1]);
+      if (c) (c.running = true), (c.up = false);
+      return c ? ok() : fail("No such container");
+    }
+    if (cmd === "stop") {
+      const c = find(rest[rest.length - 1]);
+      if (c) (c.running = false), (c.up = false);
+      return c ? ok() : fail("No such container");
+    }
+    // Docker prints runc's refusal on stdout
+    if (cmd === "exec" && find(rest.find((a) => !a.startsWith("-") && !a.includes("=")) ?? "")?.refusesExec)
+      return {
+        code: 126,
+        stdout: "OCI runtime exec failed: exec failed: unable to start container process: current working directory is outside of container mount namespace root -- possible container breakout detected: unknown\n",
+        stderr: "",
+      };
+    // What orca runs in containers, known by name (in-container.ts); each answers with its name first
+    const ran = cmd === "exec" ? /^echo 'orca-ran ([\w-]+)'/.exec(rest[rest.indexOf("-c") + 1] ?? "")?.[1] : undefined;
+    if (ran) {
+      const c = find(rest[0]);
+      const out = (lines: string[], code = 0, stderr = "") => ({ code, stdout: [`orca-ran ${ran}`, ...lines].map((l) => l + "\n").join(""), stderr });
+      if (ran === "ready") return out((c?.missing ?? []).map((m) => `missing ${m}`));
+      // The mark and the terminals together
+      if (ran === "activity") return out([...(c?.up ? ["up"] : []), ...(c?.terminals ?? [])], c?.terminals?.length ? 0 : 1, c?.terminals?.length ? "" : "no server running");
+      if (ran === "keep-up") {
+        if (!c?.running || c.labels?.["orca.up"] !== "1") return { code: 1, stdout: "", stderr: "touch: cannot touch '/run/orca/up': No such file or directory" };
+        c.up = true;
+        return out([]);
+      }
+      // The proxy's certificate authority, as Caddy makes it
+      if (ran === "proxy-ca") return out(["-----BEGIN CERTIFICATE-----", "fake", "-----END CERTIFICATE-----"]);
+      return out([]);
+    }
+    if (cmd === "exec") return ok();
+    if (cmd === "tag") {
+      const id = resolve(rest[0]);
+      if (!id) return fail("No such image");
+      if (rest[1] === "orca:latest") state.latest = id;
+      else state.tags = { ...state.tags, [rest[1]]: id };
+      return ok();
+    }
+    return fail(`fake docker: unhandled ${args.join(" ")}`);
+  }
+
+  async function attachFake(args: string[]): Promise<number> {
+    attached.push(args);
+    if (args[0] === "pull") {
+      if (state.failPull) return 1;
+      // The published :latest is what `pulled` says; a dated one, what `published` has
+      const tag = args[1].split(":").pop()!;
+      const id = tag === "latest" ? (state.pulled ?? state.latest) : state.published?.[tag];
+      if (!id) return 1;
+      state.tags = { ...state.tags, [args[1]]: id };
+      return 0;
+    }
+    return 0;
+  }
   return { docker, calls, attached };
 }
 
@@ -228,7 +253,7 @@ function inspected(c: FakeContainer) {
   if (c.home) mounts.push({ Source: c.home, Destination: "/home/node" });
   return {
     Name: "/" + c.name,
-    State: { Running: c.running ?? false, StartedAt: c.startedAt ?? "0001-01-01T00:00:00Z" },
+    State: { Running: c.running ?? false, StartedAt: c.startedAt ?? "0001-01-01T00:00:00Z", OOMKilled: c.oomKilled ?? false },
     Image: c.image ?? "sha256:new",
     Config: { Labels: c.labels ?? null },
     Mounts: mounts,
@@ -250,6 +275,7 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const launched: string[][] = [];
   const ctx: Context = {
     docker,
+    log: fileLog({ orcaDir: join(home, ".orca"), home }),
     orcaDir: join(home, ".orca"),
     home,
     say: (line = "") => void lines.push(line),

@@ -5,6 +5,7 @@ import { lookup } from "node:dns/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { realDocker, type Docker, type Result } from "./docker";
+import { fileLog, type LogEvent } from "./log";
 
 /** One answer to a question asked with `choose`: what it shows, and what choosing it returns. */
 export type Option = { label: string; value: string };
@@ -16,8 +17,8 @@ export type Option = { label: string; value: string };
  */
 export type Context = Runtime & Console & Mac & Web & Places;
 
-/** Docker, called only through docker.ts */
-export type Runtime = { docker: Docker };
+/** Docker, called only through docker.ts; and orca's log of what it did (log.ts) */
+export type Runtime = { docker: Docker; log: (e: LogEvent) => void };
 
 /** Where things are on the Mac */
 export type Places = {
@@ -74,6 +75,7 @@ export function realContext(): Context {
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
   return {
     docker: realDocker,
+    log: fileLog({ orcaDir, home }),
     orcaDir,
     home,
     say: (line = "") => console.log(line),

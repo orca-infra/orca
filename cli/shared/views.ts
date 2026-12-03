@@ -72,4 +72,18 @@ export type BoxSettingsView = {
 export type MessageView = { text: string; fix?: string };
 /** What an action did, and anything to know even though it worked */
 export type ActionResult = { outcome: MessageView; warnings: MessageView[] };
-export type ApiError = { error: string; fix?: string };
+export type ApiError = {
+  error: string;
+  fix?: string;
+  /** When orca's machinery failed rather than the request: what the doctor's checks found not passing, each with its fix */
+  findings?: MessageView[];
+  /** And what to try next, in order, as lines */
+  recover?: string[];
+};
+
+/** How a doctor's check stands: passing, to look at, failing, or not checked because one it needs isn't working */
+export type CheckStatus = "pass" | "warn" | "fail" | "not checked";
+/** A doctor's check: what it's about, how it stands, its line, and the fix when it isn't passing */
+export type CheckView = { about: string; status: CheckStatus; text: string; fix?: string };
+/** The doctor's checks, lowest layer first, and how they stand as a whole */
+export type DoctorView = { status: "pass" | "warn" | "fail"; checks: CheckView[] };

@@ -44,11 +44,15 @@ export const realDocker: Docker = {
  * Docker said; when Docker itself doesn't answer, it says that instead.
  */
 export async function docker(ctx: Runtime, args: string[]): Promise<string> {
+  const began = Date.now();
   const r = await ctx.docker.run(args);
+  // What changed something, and any call that failed; a question answered isn't news
+  if (r.code !== 0 || !asks(args))
+    ctx.log({ kind: "docker", sub: args[0], target: args.find((a) => a.startsWith("orca-") && !a.includes("=")) ?? null, code: r.code, ms: Date.now() - began });
   if (r.code === 0) return r.stdout;
   if (r.code === 127) throw new OrcaError("Docker isn't installed.", "Install Docker Desktop: https://docs.docker.com/desktop/");
-  if (!(await answers(ctx))) throw new OrcaError("Docker isn't running.", `Start Docker Desktop, then try again. (Docker said: ${dockerSaid(r).split("\n")[0]})`);
-  throw new OrcaError(`docker ${args[0]} failed: ${dockerSaid(r)}`);
+  if (!(await answers(ctx))) throw new OrcaError("Docker isn't running.", `Start Docker Desktop, then try again. (Docker said: ${dockerSaid(r).split("\n")[0]})`, { stuck: true });
+  throw new OrcaError(`docker ${args[0]} failed: ${dockerSaid(r)}`, undefined, { stuck: true });
 }
 
 /** What Docker said about a failure: on stderr, or for some (an exec it couldn't start) on stdout. */
@@ -62,3 +66,6 @@ export const attach = (ctx: Runtime, args: string[]): Promise<number> => ctx.doc
 
 /** Whether the Docker engine answers at all. */
 const answers = async (ctx: Runtime) => (await ctx.docker.run(["info", "--format", "{{.ServerVersion}}"])).code === 0;
+
+/** Docker calls that only ask (what's there, what it's like), so they're logged only when they fail */
+const asks = (args: string[]) => ["ps", "inspect", "info", "version", "stats"].includes(args[0]) || ["inspect", "ls"].includes(args[1]);

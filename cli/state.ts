@@ -8,7 +8,11 @@ export const configFile = (ctx: Places) => join(ctx.orcaDir, "config.json");
 /** The dashboard's (orca serve) token; kept out of containers */
 export const serveTokenFile = (ctx: Places) => join(ctx.orcaDir, "serve-token");
 /** What the interactive picker and questions log while they run */
-export const uiLogFile = (ctx: Places) => join(ctx.orcaDir, "orca.log");
+export const uiLogFile = (ctx: Places) => join(ctx.orcaDir, "logs", "ui.log");
+/** orca's overall log, of what concerns more than one project (Docker itself, the proxy, images) */
+export const logFile = (ctx: Places) => join(ctx.orcaDir, "logs", "orca.log");
+/** A project's own log, of its container and network; it goes with the project's record */
+export const projectLogFile = (ctx: Places, project: string) => join(recordDir(ctx, project), "orca.log");
 
 /** One folder per project: its record */
 export const projectsDir = (ctx: Places) => join(ctx.orcaDir, "projects");

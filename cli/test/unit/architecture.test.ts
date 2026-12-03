@@ -117,10 +117,11 @@ test("shared/ is pure: it loads nothing but itself, not even Node's modules, so 
 /** Things only one module does: what, its owner (and any other module allowed), and code that does it */
 const labels = Object.values(LABELS).map((l) => l.replace(".", "\\.")).join("|");
 const OWNED: { what: string; owners: string[]; pattern: RegExp; within?: "web" }[] = [
-  { what: "calling Docker (use docker(), probe() or attach())", owners: ["docker"], pattern: /\.docker\b|\[\s*["'`]docker["'`]\s*\]|\{\s*docker\s*\}\s*=|spawn\(\s*\[\s*["'`]docker["'`]/ },
+  { what: "calling Docker (use docker(), probe() or attach())", owners: ["docker"], pattern: /(?<!\bcom)\.docker\b|\[\s*["'`]docker["'`]\s*\]|\{\s*docker\s*\}\s*=|spawn\(\s*\[\s*["'`]docker["'`]/ },
   { what: "making a path under ~/.orca (use state.ts)", owners: ["state", "context"], pattern: /\borcaDir\b|ORCA_DIR|homedir\(|["'`]\.orca\b/ },
   { what: "writing a Docker label (use LABELS)", owners: ["names"], pattern: new RegExp(`(${labels})\\b|label=orca\\.`) },
   { what: "naming a Docker object or image (use names.ts)", owners: ["names"], pattern: /orca:(latest|previous)\b|["'`]orca-(net|proxy|fallback)\b/ },
+  { what: "writing orca's logs (use ctx.log with an event from log.ts)", owners: ["log", "state", "commands/recovery"], pattern: /\b(logFile|projectLogFile)\b/ },
   { what: "running something in a container (use in-container.ts)", owners: ["in-container"], pattern: /["'`]exec["'`]/ },
   { what: "naming where folders are mounted (use container-spec.ts)", owners: ["container-spec"], pattern: /["'`]\/(workspace|home\/node)\b/ },
   { what: "talking to the server from the page (use useAction and the queries in lib/api.ts)", owners: ["web/lib/api"], pattern: /\bfetch\(|\buse(Mutation|Query)\b/, within: "web" },

@@ -1,5 +1,4 @@
-import { OrcaError } from "./errors";
-import { tilde, type Places, type Runtime } from "./context";
+import type { Places, Runtime } from "./context";
 import { hasTerminals } from "./compat";
 import { dockerSaid, probe } from "./docker";
 import { type Container } from "./containers";
@@ -42,26 +41,16 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
   return { terminals, up: lines.includes("up") };
 }
 
-/**
- * Whether a running container has what a terminal needs: Docker can run a command in it, and
- * each folder orca mounts from the Mac is there. If not, says what's missing and what to do.
- */
-export async function checkReady(ctx: Runtime & Places, name: string, container: string, mounted: { source: string; target: string }[]) {
+type Mounted = { source: string; target: string };
+/** Whether Docker could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
+export type Readiness = { ran: boolean; said: string | null; missing: Mounted[] };
+
+/** What a running container has for a terminal: whether Docker can run a command in it, and the folders orca mounts */
+export async function readiness(ctx: Runtime, container: string, mounted: Mounted[]): Promise<Readiness> {
   const check = IN_CONTAINER.ready(mounted.map((m) => m.target));
   const r = await probe(ctx, execIn(container, check));
   const lines = ranOutput(check, r.stdout);
-  const missing = mounted.filter((m) => lines?.includes(`missing ${m.target}`));
-  const problem =
-    !lines
-      ? `Docker couldn't run a command in it (${dockerSaid(r).split("\n")[0]})`
-      : missing.length
-        ? `${missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} there inside it`
-        : null;
-  if (problem)
-    throw new OrcaError(
-      `${container} isn't ready: ${problem}.`,
-      `Try: orca stop ${name}, then orca start again. If it still isn't ready, restart Docker Desktop. To work meanwhile: orca fallback`,
-    );
+  return { ran: Boolean(lines), said: lines ? null : dockerSaid(r).split("\n")[0], missing: mounted.filter((m) => lines?.includes(`missing ${m.target}`)) };
 }
 
 /** The terminals open in a running container. */

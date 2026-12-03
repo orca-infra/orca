@@ -14,7 +14,10 @@ import { keepRunning, start } from "./commands/start";
 import { stop } from "./commands/stop";
 import { update } from "./commands/update";
 import { BUILT, VERSION } from "./release";
-import { OrcaError } from "./errors";
+import { OrcaError, stuck } from "./errors";
+import { status } from "./commands/status";
+import { doctor, healthEvent, lines, notPassing, underFailure } from "./commands/doctor";
+import { recovery } from "./commands/recovery";
 import { realContext, tell, type Message } from "./context";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
@@ -58,6 +61,12 @@ Usage:
   orca new <name>           make a project, its code in ~/.orca/projects/<name>/workspace
       --without <feature>   as for start
   orca list [--json]        list projects and their state
+  orca status               what orca has running: each project's state, its forwards
+                            and the proxy, and the memory orca's containers use
+  orca doctor               check orca and what it depends on (Docker Desktop, Docker, the
+                            Mac's file sharing, each running container, the proxy), and
+                            say how to fix what isn't working; exits 1 when something is down
+      --json                as application/health+json (the IETF draft's format)
   orca delete <project>     delete a project's container
       --home                also delete its home (${HOME_HOLDS})
       --yes                 don't ask to confirm
@@ -118,7 +127,8 @@ async function main(all: string[]): Promise<number | Message> {
       version: { type: "boolean" },
     },
   });
-  if (values.help) return say(HELP);
+  // What to do when something's wrong comes first: that's when help is looked for
+  if (values.help) return say(HELP.replace("Usage:", `When something's wrong:\n${recovery(realContext()).map((l) => `  ${l}`).join("\n")}\n\nUsage:`));
   if (values.version) return say(VERSION);
 
   if (existsSync("/.dockerenv") || existsSync("/run/.containerenv")) {
@@ -135,69 +145,87 @@ async function main(all: string[]): Promise<number | Message> {
     return args[0];
   };
 
-  switch (command) {
-    case undefined:
-      return pick(ctx);
-    case "start":
-      if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca start [folder] -- <command>");
-      return start(ctx, args[0] ?? ".", { fresh: values.fresh, command: inner, new: values.new, terminal: values.terminal, without: values.without, image: values.image });
-    case "up":
-      return keepRunning(ctx, args[0] ?? ".", { fresh: values.fresh, without: values.without, image: values.image });
-    case "stop": {
-      const project = args[0] ?? projectAt(ctx, process.cwd());
-      if (!project) throw new OrcaError("This folder isn't in a project.", "orca stop <project>");
-      return stop(ctx, project, { yes: values.yes });
+  // Every command is logged by name, with how it ended (never its arguments, nor a name that isn't a command)
+  let logged = command ?? "pick";
+  try {
+    const ended = await run();
+    ctx.log({ kind: "command", command: logged, ended: "ok" });
+    return ended;
+  } catch (e) {
+    ctx.log({ kind: "command", command: logged, ended: "failed" });
+    throw e;
+  }
+
+  async function run(): Promise<number | Message> {
+    switch (command) {
+      case "status":
+        return status(ctx);
+      case "doctor":
+        return doctor(ctx, { json: values.json });
+      case undefined:
+        return pick(ctx);
+      case "start":
+        if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca start [folder] -- <command>");
+        return start(ctx, args[0] ?? ".", { fresh: values.fresh, command: inner, new: values.new, terminal: values.terminal, without: values.without, image: values.image });
+      case "up":
+        return keepRunning(ctx, args[0] ?? ".", { fresh: values.fresh, without: values.without, image: values.image });
+      case "stop": {
+        const project = args[0] ?? projectAt(ctx, process.cwd());
+        if (!project) throw new OrcaError("This folder isn't in a project.", "orca stop <project>");
+        return stop(ctx, project, { yes: values.yes });
+      }
+      case "settings":
+        if (args.length > 1) throw new OrcaError("orca settings takes one project.", "orca settings <project> --memory 12g");
+        return settings(ctx, args[0] ?? (values.defaults ? null : projectAt(ctx, process.cwd())), {
+          memory: values.memory,
+          cpus: values.cpus,
+          defaults: values.defaults,
+        });
+      case "new":
+        return create(ctx, one("name"), { without: values.without });
+      case "list":
+      case "ls":
+        return list(ctx, { json: values.json }).then(() => 0);
+      case "delete":
+      case "rm":
+        return del(ctx, one("project"), { home: values.home, yes: values.yes });
+      case "forward": {
+        const project = values.project ?? projectAt(ctx, process.cwd());
+        if (!project) throw new OrcaError("This folder isn't in a project.", "Run it from a project folder, or pass --project <name>");
+        const port = (s: string | undefined) => {
+          if (s !== undefined && !/^\d+$/.test(s)) throw new OrcaError(`"${s}" isn't a port: use a number from 1 to 65535.`);
+          return s === undefined ? undefined : Number(s);
+        };
+        if (args.length > 1) throw new OrcaError("orca forward takes one port.", "orca forward <port>");
+        // --remove takes a port, or one of a port's URLs
+        const remove = values.remove !== undefined && /^[a-z]+:/i.test(values.remove) ? values.remove : port(values.remove);
+        return forward(ctx, { project, add: port(args[0]), url: values.url, remove });
+      }
+      case "serve":
+        return serve(ctx, { open: !values["no-open"] });
+      case "update":
+        await update(ctx, { self: self() });
+        return 0;
+      case "image": {
+        const [verb, name] = args;
+        if (verb === "ls" && !name) return imageLs(ctx).then(() => 0);
+        if (verb === "use" && name && args.length === 2) return imageUse(ctx, name).then(() => 0);
+        throw new OrcaError(`orca image ${args.join(" ")}: not a command.`, "orca image ls, or orca image use <name>");
+      }
+      case "self": {
+        const [verb, name] = args;
+        if (verb === "ls" && !name) return selfLs(ctx, self()).then(() => 0);
+        if (verb === "use" && name && args.length === 2) return selfUse(ctx, self(), name).then(() => 0);
+        throw new OrcaError(`orca self ${args.join(" ")}: not a command.`, "orca self ls, or orca self use <build>");
+      }
+      case "fallback":
+        if (args.length > 1) throw new OrcaError("orca fallback takes one folder.", "orca fallback [folder]");
+        if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca fallback [folder] -- <command>");
+        return fallback(ctx, args[0] ?? ".", { kind: values.kind, image: values.image, command: inner });
+      default:
+        logged = "unknown";
+        throw new OrcaError(`There's no command "${command}".`, "See: orca --help");
     }
-    case "settings":
-      if (args.length > 1) throw new OrcaError("orca settings takes one project.", "orca settings <project> --memory 12g");
-      return settings(ctx, args[0] ?? (values.defaults ? null : projectAt(ctx, process.cwd())), {
-        memory: values.memory,
-        cpus: values.cpus,
-        defaults: values.defaults,
-      });
-    case "new":
-      return create(ctx, one("name"), { without: values.without });
-    case "list":
-    case "ls":
-      return list(ctx, { json: values.json }).then(() => 0);
-    case "delete":
-    case "rm":
-      return del(ctx, one("project"), { home: values.home, yes: values.yes });
-    case "forward": {
-      const project = values.project ?? projectAt(ctx, process.cwd());
-      if (!project) throw new OrcaError("This folder isn't in a project.", "Run it from a project folder, or pass --project <name>");
-      const port = (s: string | undefined) => {
-        if (s !== undefined && !/^\d+$/.test(s)) throw new OrcaError(`"${s}" isn't a port: use a number from 1 to 65535.`);
-        return s === undefined ? undefined : Number(s);
-      };
-      if (args.length > 1) throw new OrcaError("orca forward takes one port.", "orca forward <port>");
-      // --remove takes a port, or one of a port's URLs
-      const remove = values.remove !== undefined && /^[a-z]+:/i.test(values.remove) ? values.remove : port(values.remove);
-      return forward(ctx, { project, add: port(args[0]), url: values.url, remove });
-    }
-    case "serve":
-      return serve(ctx, { open: !values["no-open"] });
-    case "update":
-      await update(ctx, { self: self() });
-      return 0;
-    case "image": {
-      const [verb, name] = args;
-      if (verb === "ls" && !name) return imageLs(ctx).then(() => 0);
-      if (verb === "use" && name && args.length === 2) return imageUse(ctx, name).then(() => 0);
-      throw new OrcaError(`orca image ${args.join(" ")}: not a command.`, "orca image ls, or orca image use <name>");
-    }
-    case "self": {
-      const [verb, name] = args;
-      if (verb === "ls" && !name) return selfLs(ctx, self()).then(() => 0);
-      if (verb === "use" && name && args.length === 2) return selfUse(ctx, self(), name).then(() => 0);
-      throw new OrcaError(`orca self ${args.join(" ")}: not a command.`, "orca self ls, or orca self use <build>");
-    }
-    case "fallback":
-      if (args.length > 1) throw new OrcaError("orca fallback takes one folder.", "orca fallback [folder]");
-      if (inner && inner.length === 0) throw new OrcaError("Nothing after --.", "orca fallback [folder] -- <command>");
-      return fallback(ctx, args[0] ?? ".", { kind: values.kind, image: values.image, command: inner });
-    default:
-      throw new OrcaError(`There's no command "${command}".`, "See: orca --help");
   }
 }
 
@@ -209,16 +237,27 @@ function say(text: string) {
 main(process.argv.slice(2)).then(
   // A command's outcome is the last thing it prints
   (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l) }, ended), 0)),
-  (err) => {
+  async (err) => {
     const red = process.stderr.isTTY && !process.env.NO_COLOR ? (s: string) => `\x1b[31m${s}\x1b[0m` : (s: string) => s;
+    if (err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
+      console.error(red(`✗ ${err.message}`));
+      console.error("  See: orca --help");
+      process.exit(1);
+    }
     if (err instanceof OrcaError) {
       console.error(red(`✗ ${err.message}`));
       if (err.fix) console.error(`  ${err.fix}`);
-    } else if (err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
-      console.error(red(`✗ ${err.message}`));
-      console.error("  See: orca --help");
     } else {
       console.error(red(`✗ ${err?.stack ?? err}`));
+    }
+    if (stuck(err)) {
+      // What the doctor's checks find under it (and in its project's container), then what to try next
+      const ctx = realContext();
+      const found = await underFailure(ctx, err, { openFiles: true });
+      if (found.length) ctx.log(healthEvent(found));
+      const down = notPassing(found);
+      if (down.length) console.error(`\norca doctor finds:\n${lines(down).join("\n")}`);
+      console.error(`\n${recovery(ctx).join("\n")}`);
     }
     process.exit(1);
   },

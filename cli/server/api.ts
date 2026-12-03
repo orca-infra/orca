@@ -4,7 +4,9 @@ import { stop } from "../commands/stop";
 import { forward } from "../commands/forward";
 import { settings } from "../commands/settings";
 import { makeRecord } from "../commands/new";
-import { OrcaError } from "../errors";
+import { OrcaError, stuck } from "../errors";
+import { checkup, findings, healthEvent, notPassing, overall, underFailure } from "../commands/doctor";
+import { recovery } from "../commands/recovery";
 import { tilde, type Context, type Message } from "../context";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
@@ -25,6 +27,7 @@ type Request_<K extends RouteName> = { params: Params; body: BodyOf<K> extends o
 
 /** The dashboard's JSON API over the same core as the command line, answering the routes in shared/routes.ts. Requests are already guarded. */
 export function createApi(ctx: Context, opts: { orca: string; version: string }) {
+  let lastDown = "";
   /** One handler per route; the compiler requires each */
   const HANDLERS: { [K in RouteName]: (r: Request_<K>) => Promise<ResultOf<K>> } = {
     info: async () => ({
@@ -33,6 +36,14 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       ca: { file: tilde(ctx, caFile(ctx)), trust: trustCommand(ctx) },
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
+    doctor: async () => {
+      const outcomes = await checkup(ctx, { projects: "all" }, { openFiles: false });
+      // Logged when what's down changes, not at every look
+      const down = notPassing(outcomes).map((o) => `${o.about}: ${o.text}`).join("\n");
+      if (down !== lastDown) ctx.log(healthEvent(outcomes));
+      lastDown = down;
+      return { status: overall(outcomes), checks: outcomes.map(({ about, status, text, fix }) => ({ about, status, text, ...(fix ? { fix } : {}) })) };
+    },
     sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {
       const projects = await loadProjects(ctx);
@@ -135,8 +146,10 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       return Response.json(await handle({ params: route.params, body }));
     } catch (e) {
       if (e instanceof NotFound) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 404 });
-      if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix } satisfies ApiError, { status: 400 });
-      return Response.json({ error: String((e as Error)?.message ?? e) } satisfies ApiError, { status: 500 });
+      // As on the command line: what the doctor's checks find under it, then what to try next
+      const help = stuck(e) ? { findings: findings(await underFailure(ctx, e, { openFiles: false })), recover: recovery(ctx) } : {};
+      if (e instanceof OrcaError) return Response.json({ error: e.message, fix: e.fix, ...help } satisfies ApiError, { status: 400 });
+      return Response.json({ error: String((e as Error)?.message ?? e), ...help } satisfies ApiError, { status: 500 });
     }
   };
 

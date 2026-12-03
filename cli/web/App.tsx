@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { NoticeBar, link } from "./components/common";
 import { NoticeProvider } from "./lib/notice";
-import { useInfo, useProjects } from "./lib/api";
+import { useDoctor, useInfo, useProjects } from "./lib/api";
 import { cn } from "./lib/utils";
 import { Forwards } from "./screens/Forwards";
 import { Project } from "./screens/project";
@@ -22,6 +22,7 @@ export function App() {
   return (
     <div className="mx-auto min-h-dvh max-w-5xl px-6 pb-16">
       <Header route={route} />
+      <Down />
       <NoticeProvider render={(notice, clear) => <NoticeBar notice={notice} onClose={clear} />}>
         <main>
           {project ? <Project name={decodeURIComponent(project[1])} key={project[1]} /> : route === "/sessions" ? <Sessions /> : route === "/forwards" ? <Forwards /> : <Projects />}
@@ -69,5 +70,37 @@ function ForwardsStatus() {
     <a href={link("/forwards")} className="hover:text-foreground hover:underline">
       {count === 0 ? "No forwards" : proxy.running ? `${forwards} on 127.0.0.1:${proxy.port}` : <span className="text-warning">{forwards} · proxy stopped</span>}
     </a>
+  );
+}
+
+const MARK = { pass: "✓", warn: "!", fail: "✗", "not checked": "-" } as const;
+
+/** What isn't working, from orca doctor's checks, each with its fix, the lowest layer first; and every check, on request */
+function Down() {
+  const doctor = useDoctor();
+  if (!doctor.data) return null;
+  const { checks } = doctor.data;
+  const down = checks.filter((c) => c.status === "warn" || c.status === "fail");
+  return (
+    <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", down.length ? "border-warning/50" : "hidden")} role={down.length ? "status" : undefined}>
+      {down.map((c, i) => (
+        <div key={i} className={cn(c.status === "fail" ? "text-destructive" : "text-warning", i > 0 && "mt-2")}>
+          <p>
+            {MARK[c.status]} {c.about}: {c.text}
+          </p>
+          {c.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{c.fix}</p>}
+        </div>
+      ))}
+      <details className="mt-3 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">Every check orca doctor makes</summary>
+        <ul className="mt-2 space-y-0.5">
+          {checks.map((c, i) => (
+            <li key={i}>
+              {MARK[c.status]} {c.about}: {c.text}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
   );
 }

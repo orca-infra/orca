@@ -12,8 +12,7 @@ import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
 import { activity, describe, keepUp, listTerminals, nextName, readiness } from "../terminals";
-import { filesOpen } from "../health";
-import { FREE_OPEN_FILES, notReady, openFiles, RESTART_DOCKER } from "./status";
+import { notReady } from "./doctor";
 import { shellArgs, terminalArgs } from "../in-container";
 import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
 import { configFile, HOME_HOLDS, homeDir } from "../state";
@@ -281,23 +280,13 @@ type Started = { name: string; container: string; folder: string };
 
 /**
  * Refuses a container that lacks what a terminal needs: Docker able to run a command in it, and
- * the folders orca mounts. When folders are missing, file sharing's open files are counted then
- * and there: running out of them is what makes folders vanish (Apple's virtualization framework
- * keeps a Mac file open per file the VM has cached).
+ * the folders orca mounts. Why is the doctor's to find: the failure is stuck, and concerns this project.
  */
 async function checkReady(ctx: Context, name: string, container: string, folder: string) {
   const r = await readiness(ctx, container, mounts({ folder, home: homeDir(ctx, name) }));
   ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
   const problem = notReady(ctx, r);
-  if (!problem) return;
-  const restart = `orca stop ${name}, then orca start again. If it still isn't ready: ${RESTART_DOCKER}. To work meanwhile: orca fallback`;
-  if (!r.missing.length) throw new OrcaError(`${container} isn't ready: ${problem}.`, `Try: ${restart}`, { stuck: true });
-  const files = await filesOpen(ctx);
-  throw new OrcaError(
-    `${container} isn't ready: ${problem}.${files ? ` Docker's file sharing: ${openFiles(files)}.` : ""}`,
-    `${FREE_OPEN_FILES}. If that doesn't help: ${restart}`,
-    { stuck: true },
-  );
+  if (problem) throw new OrcaError(`${container} isn't ready: ${problem}.`, `Try: orca stop ${name}, then orca start again. To work meanwhile: orca fallback`, { stuck: true, project: name });
 }
 
 /** Marks a started container to keep running, terminals or not, until it's stopped. */

@@ -1,8 +1,9 @@
 // What is plainly true right now about Docker, orca's containers, and the Mac's file sharing:
 // each fact is one call to something that already knows it (no scanning, no thresholds, no
-// guessing), gathered in one place for `orca status` and the dashboard.
+// guessing). `orca doctor`'s checks (commands/doctor.ts) ask for them through `facts`, which
+// makes each call at most once per run, however many checks need it.
 import { readiness, type Readiness } from "./terminals";
-import { listContainers } from "./containers";
+import { listContainers, type Container } from "./containers";
 import type { Mac, Places, Runtime } from "./context";
 import { mounts } from "./container-spec";
 import { probe } from "./docker";
@@ -11,48 +12,54 @@ import { allForwards } from "./forwards";
 import { homeDir } from "./state";
 import { readFolder } from "./records";
 
-export type Health = {
-  /** Whether Docker answers, and what it says it has */
-  engine: { answers: boolean; version: string | null; memory: number | null; cpus: number | null };
+/** Whether Docker answers, and what it says it has */
+export type Engine = { answers: boolean; version: string | null; memory: number | null; cpus: number | null };
+/** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted */
+export type OpenFiles = { process: string; count: number; max: number | null } | { unknown: string };
+/** A project's container, by its project */
+export type ProjectContainer = { project: string; container: Container };
+
+/** The facts a run of checks can ask for, each gathered at most once in the run */
+export type Facts = {
+  engine: () => Promise<Engine>;
   /** Docker Desktop's own state, as it says it (`docker desktop status`); null where there's no Docker Desktop, or it doesn't say */
-  desktop: string | null;
+  desktop: () => Promise<string | null>;
   /** Memory each running container uses now, in bytes (`docker stats`) */
-  memory: { container: string; used: number }[];
-  /** Projects whose container had a process run out of memory (Docker's own flag) */
-  outOfMemory: string[];
+  memory: () => Promise<{ container: string; used: number }[]>;
+  /** File sharing's open files; null off macOS, or when the run leaves them out (counting them takes a while) */
+  openFiles: () => Promise<OpenFiles | null>;
+  /** Every project's container, running or not */
+  containers: () => Promise<ProjectContainer[]>;
+  /** For a running project container: whether Docker can run a command in it, and which of its folders from the Mac aren't there */
+  readiness: (c: ProjectContainer) => Promise<Readiness>;
   /** Whether there are forwards, which need the proxy, and whether it's running */
-  proxy: { needed: boolean; running: boolean };
-  /** Each running project container: whether Docker can run a command in it, and which of its folders from the Mac aren't there */
-  sharing: { project: string; readiness: Readiness }[];
-  /** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted; null off macOS, or when not asked */
-  openFiles: { process: string; count: number; max: number | null } | { unknown: string } | null;
+  proxy: () => Promise<{ needed: boolean; running: boolean }>;
 };
 
-/**
- * The process that serves the Mac's folders to Docker Desktop's VM, with its Apple Virtualization
- * framework (seen on a Mac: it holds the shared files open). Another VM using the framework is
- * another process of the same name, and then which is Docker's can't be told.
- */
-const SHARING_PROCESS = "com.apple.Virtualization.VirtualMachine";
-
-/** The facts; the open-file count only when asked, since counting a process's many open files takes a while */
-export async function health(ctx: Runtime & Places & Mac, opts: { openFiles: boolean }): Promise<Health> {
-  const [engine, desktop, memory, containers, openFiles] = await Promise.all([dockerFacts(ctx), desktopState(ctx), memoryUse(ctx), listContainers(ctx).catch(() => []), opts.openFiles ? filesOpen(ctx) : null]);
-  const projects = containers.filter((c) => c.labels[LABELS.project]);
-  const sharing = await Promise.all(
-    projects
-      .filter((c) => c.running)
-      .map(async (c) => {
-        const project = c.labels[LABELS.project];
-        const folder = readFolder(ctx, project) ?? c.workspace ?? "";
-        return { project, readiness: await readiness(ctx, c.name, mounts({ folder, home: homeDir(ctx, project) })) };
-      }),
-  );
-  const proxy = { needed: allForwards(ctx).length > 0, running: containers.some((c) => c.name === PROXY && c.running) };
-  return { engine, desktop, memory, outOfMemory: projects.filter((c) => c.oomKilled).map((c) => c.labels[LABELS.project]), proxy, sharing, openFiles };
+export function facts(ctx: Runtime & Places & Mac, opts: { openFiles: boolean }): Facts {
+  const all = once(() => listContainers(ctx).catch(() => []));
+  const ready = new Map<string, Promise<Readiness>>();
+  return {
+    engine: once(() => dockerFacts(ctx)),
+    desktop: once(() => desktopState(ctx)),
+    memory: once(() => memoryUse(ctx)),
+    openFiles: once(async () => (opts.openFiles ? filesOpen(ctx) : null)),
+    containers: once(async () => (await all()).filter((c) => c.labels[LABELS.project]).map((container) => ({ project: container.labels[LABELS.project], container }))),
+    readiness: ({ project, container }) => {
+      if (!ready.has(container.name)) ready.set(container.name, readiness(ctx, container.name, mounts({ folder: readFolder(ctx, project) ?? container.workspace ?? "", home: homeDir(ctx, project) })));
+      return ready.get(container.name)!;
+    },
+    proxy: once(async () => ({ needed: allForwards(ctx).length > 0, running: (await all()).some((c) => c.name === PROXY && c.running) })),
+  };
 }
 
-async function dockerFacts(ctx: Runtime): Promise<Health["engine"]> {
+/** A call made the first time it's asked for, its answer kept for every later ask */
+function once<T>(f: () => Promise<T>): () => Promise<T> {
+  let p: Promise<T> | undefined;
+  return () => (p ??= f());
+}
+
+async function dockerFacts(ctx: Runtime): Promise<Engine> {
   const r = await probe(ctx, ["info", "--format", "{{json .}}"]);
   if (r.code !== 0) return { answers: false, version: null, memory: null, cpus: null };
   try {
@@ -69,7 +76,7 @@ async function desktopState(ctx: Runtime): Promise<string | null> {
   return r.code === 0 ? (/^\s*status\s+(.+)$/im.exec(r.stdout)?.[1].trim() ?? null) : null;
 }
 
-async function memoryUse(ctx: Runtime): Promise<Health["memory"]> {
+async function memoryUse(ctx: Runtime): Promise<{ container: string; used: number }[]> {
   const r = await probe(ctx, ["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"]);
   if (r.code !== 0) return [];
   return r.stdout
@@ -89,8 +96,15 @@ export function bytes(text: string): number {
   return Math.round(Number(m[1]) * unit);
 }
 
+/**
+ * The process that serves the Mac's folders to Docker Desktop's VM, with its Apple Virtualization
+ * framework (seen on a Mac: it holds the shared files open). Another VM using the framework is
+ * another process of the same name, and then which is Docker's can't be told.
+ */
+const SHARING_PROCESS = "com.apple.Virtualization.VirtualMachine";
+
 /** How many files Docker Desktop's file-sharing process has open, and macOS's per-process maximum; or why it can't be counted; null off macOS */
-export async function filesOpen(ctx: Mac): Promise<Health["openFiles"]> {
+async function filesOpen(ctx: Mac): Promise<OpenFiles | null> {
   if (process.platform !== "darwin") return null;
   // By its program's path: macOS cuts process names to 16 characters
   const pids = (await ctx.host(["pgrep", "-f", `(^|/)${SHARING_PROCESS.replaceAll(".", "\\.")}( |$)`])).stdout.split("\n").map((l) => l.trim()).filter((l) => /^\d+$/.test(l));

@@ -8,7 +8,7 @@ import { logFile, projectLogFile } from "../state";
  */
 export const recovery = (ctx: Places): string[] => [
   "To get going again, in order:",
-  "  1. Restart what's down: orca status says which (Docker Desktop, its file sharing, the proxy, a container) and how; for file sharing, freeing its open files comes before restarting Docker Desktop",
+  "  1. Restart what's down: orca doctor says which (Docker Desktop, its file sharing, the proxy, a container) and how; for file sharing, freeing its open files comes before restarting Docker Desktop",
   "  2. Refresh: orca update, then orca start --fresh in the project's folder (keeps the folder and the home)",
   "  3. Go back, or around: orca image use previous · orca self use previous · orca fallback (a plain container; open orca's own code in one to debug it)",
   `What happened: ${logsAt(ctx)}`,

@@ -1,10 +1,10 @@
 import { generation, olderFor } from "../compat";
-import { tilde, type Context } from "../context";
+import { tilde, type Context, type Mac, type Places } from "../context";
 import { IMAGE_UPDATE, keptBy, stateOf, symbol } from "../present";
-import { loadProjects } from "../projects";
-import { proxyState } from "../proxy";
-import { activities } from "../terminals";
-import { allForwards, urlFor } from "../forwards";
+import { loadProjects, type Project } from "../projects";
+import { proxyState, type ProxyState } from "../proxy";
+import { activities, type Activity } from "../terminals";
+import { allForwards, urlFor, type Forward } from "../forwards";
 
 export async function list(ctx: Context, opts: { json?: boolean }): Promise<void> {
   const projects = await loadProjects(ctx);
@@ -26,29 +26,37 @@ export async function list(ctx: Context, opts: { json?: boolean }): Promise<void
     ctx.say(JSON.stringify(rows, null, 2));
     return;
   }
-  if (projects.length === 0) {
-    ctx.say("No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.");
-    return;
-  }
-  const width = Math.max(...projects.map((p) => p.name.length));
-  const label = (p: (typeof projects)[number]) => {
-    const kept = keptBy(live.get(p.name));
-    return `${symbol[stateOf(p)]} ${stateOf(p)}${kept ? `, ${kept}` : ""}`;
-  };
-  const stateWidth = Math.max(...projects.map((p) => label(p).length));
-  for (const p of projects) {
-    const state = label(p);
-    const folder = p.folder ? tilde(ctx, p.folder) : "";
-    const older = p.container && olderFor(p.container).length ? "  made by an older orca" : "";
-    ctx.say(`${p.name.padEnd(width)}  ${state.padEnd(stateWidth)}  ${folder}${p.outdated ? `  ${IMAGE_UPDATE}` : ""}${older}`.trimEnd());
-  }
-
+  if (projects.length === 0) return void ctx.say(NO_PROJECTS);
+  for (const line of projectLines(ctx, projects, live)) ctx.say(line);
   const forwards = allForwards(ctx);
   if (forwards.length) {
-    const proxy = await proxyState(ctx);
     ctx.say();
-    const ports = [proxy.port, ...proxy.ports].join(", :");
-    ctx.say(`Forwards (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`);
-    for (const f of forwards) for (const url of [urlFor(ctx, f.port, f.project), ...f.urls]) ctx.say(`  ${url} → ${f.project}:${f.port}`);
+    for (const line of forwardLines(ctx, forwards, await proxyState(ctx))) ctx.say(line);
   }
+}
+
+export const NO_PROJECTS = "No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.";
+
+/** Each project on a line: its name, state and what keeps it up, folder, and anything to know */
+export function projectLines(ctx: Places, projects: Project[], live: Map<string, Activity>, extra: (p: Project) => string = () => ""): string[] {
+  const width = Math.max(...projects.map((p) => p.name.length));
+  const label = (p: Project) => {
+    const kept = keptBy(live.get(p.name));
+    return `${symbol[stateOf(p)]} ${stateOf(p)}${kept ? `, ${kept}` : ""}${extra(p)}`;
+  };
+  const stateWidth = Math.max(...projects.map((p) => label(p).length));
+  return projects.map((p) => {
+    const folder = p.folder ? tilde(ctx, p.folder) : "";
+    const older = p.container && olderFor(p.container).length ? "  made by an older orca" : "";
+    return `${p.name.padEnd(width)}  ${label(p).padEnd(stateWidth)}  ${folder}${p.outdated ? `  ${IMAGE_UPDATE}` : ""}${older}`.trimEnd();
+  });
+}
+
+/** The forwards, under a line saying where the proxy listens and whether it runs */
+export function forwardLines(ctx: Places & Mac, forwards: ({ project: string } & Forward)[], proxy: ProxyState): string[] {
+  const ports = [proxy.port, ...proxy.ports].join(", :");
+  return [
+    `Forwards (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`,
+    ...forwards.flatMap((f) => [urlFor(ctx, f.port, f.project), ...f.urls].map((url) => `  ${url} → ${f.project}:${f.port}`)),
+  ];
 }

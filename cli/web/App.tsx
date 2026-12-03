@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { NoticeBar, link } from "./components/common";
 import { NoticeProvider } from "./lib/notice";
-import { useHealth, useInfo, useProjects } from "./lib/api";
+import { useDoctor, useInfo, useProjects } from "./lib/api";
 import { cn } from "./lib/utils";
 import { Forwards } from "./screens/Forwards";
 import { Project } from "./screens/project";
@@ -73,24 +73,31 @@ function ForwardsStatus() {
   );
 }
 
-/** What's down, from orca status's checks, each with its fix, the lowest layer first; and what's plainly true, on request */
+const MARK = { pass: "✓", warn: "!", fail: "✗", "not checked": "-" } as const;
+
+/** What isn't working, from orca doctor's checks, each with its fix, the lowest layer first; and every check, on request */
 function Down() {
-  const health = useHealth();
-  if (!health.data) return null;
-  const { problems, facts } = health.data;
+  const doctor = useDoctor();
+  if (!doctor.data) return null;
+  const { checks } = doctor.data;
+  const down = checks.filter((c) => c.status === "warn" || c.status === "fail");
   return (
-    <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", problems.length ? "border-warning/50" : "hidden")} role={problems.length ? "status" : undefined}>
-      {problems.map((p, i) => (
-        <div key={i} className={cn("text-warning", i > 0 && "mt-2")}>
-          <p>{p.text}</p>
-          {p.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{p.fix}</p>}
+    <div className={cn("mb-6 rounded-md border px-4 py-3 text-sm", down.length ? "border-warning/50" : "hidden")} role={down.length ? "status" : undefined}>
+      {down.map((c, i) => (
+        <div key={i} className={cn(c.status === "fail" ? "text-destructive" : "text-warning", i > 0 && "mt-2")}>
+          <p>
+            {MARK[c.status]} {c.about}: {c.text}
+          </p>
+          {c.fix && <p className="mt-1 font-mono text-xs text-muted-foreground">{c.fix}</p>}
         </div>
       ))}
       <details className="mt-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">What orca status sees</summary>
+        <summary className="cursor-pointer">Every check orca doctor makes</summary>
         <ul className="mt-2 space-y-0.5">
-          {facts.map((f, i) => (
-            <li key={i}>{f}</li>
+          {checks.map((c, i) => (
+            <li key={i}>
+              {MARK[c.status]} {c.about}: {c.text}
+            </li>
           ))}
         </ul>
       </details>

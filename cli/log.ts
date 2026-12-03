@@ -17,28 +17,15 @@ export type LogEvent =
   | { kind: "docker"; sub: string; target: string | null; code: number; ms: number }
   /** A readiness check of a running container: whether Docker could run a command in it, and which of the folders it mounts weren't there */
   | { kind: "ready"; target: string; ran: boolean; missing: string[] }
-  /** What status found: numbers and states, as Docker and macOS report them */
-  | {
-      kind: "health";
-      dockerAnswers: boolean;
-      desktop: string | null;
-      running: number;
-      memoryUsed: number;
-      memoryTotal: number | null;
-      openFiles: number | null;
-      openFilesMax: number | null;
-      couldntRun: number;
-      foldersMissing: number;
-      outOfMemory: number;
-      proxyDown: boolean;
-    };
+  /** What a run of orca doctor's checks found: each check's state, the project it's about, and its number where it has one */
+  | { kind: "health"; checks: { check: string; project: string | null; status: "pass" | "warn" | "fail" | "not checked"; observed: number | null }[] };
 
 /** Each kind as one line; adding a kind means adding its line here */
 const LINES: { [K in LogEvent["kind"]]: (e: Extract<LogEvent, { kind: K }>) => string } = {
   command: (e) => `orca ${e.command} ${e.ended}`,
   docker: (e) => `docker ${e.sub}${e.target ? ` ${e.target}` : ""} exit ${e.code} ${e.ms}ms`,
   ready: (e) => `ready ${e.target}: ${!e.ran ? "docker couldn't run a command in it" : e.missing.length ? `missing ${e.missing.join(", ")}` : "ok"}`,
-  health: ({ kind, ...facts }) => `${kind} ${Object.entries(facts).map(([k, v]) => `${k}=${v}`).join(" ")}`,
+  health: (e) => `health ${e.checks.map((c) => `${c.check}${c.project ? `[${c.project}]` : ""}=${c.status.replace(" ", "-")}${c.observed === null ? "" : `(${c.observed})`}`).join(" ")}`,
 };
 
 /** Each log is kept to two files of this size, the newest and the one before */

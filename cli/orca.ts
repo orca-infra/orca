@@ -16,6 +16,7 @@ import { update } from "./commands/update";
 import { BUILT, VERSION } from "./release";
 import { OrcaError, stuck } from "./errors";
 import { status } from "./commands/status";
+import { doctor, healthEvent, lines, notPassing, underFailure } from "./commands/doctor";
 import { recovery } from "./commands/recovery";
 import { realContext, tell, type Message } from "./context";
 import { optionalIds } from "./creation";
@@ -60,8 +61,12 @@ Usage:
   orca new <name>           make a project, its code in ~/.orca/projects/<name>/workspace
       --without <feature>   as for start
   orca list [--json]        list projects and their state
-  orca status               what's plainly true about Docker, the Mac's file sharing and
-                            orca's containers, and what's down, with how to restart it
+  orca status               what orca has running: each project's state, its forwards
+                            and the proxy, and the memory orca's containers use
+  orca doctor               check orca and what it depends on (Docker Desktop, Docker, the
+                            Mac's file sharing, each running container, the proxy), and
+                            say how to fix what isn't working
+      --json                as application/health+json (the IETF draft's format)
   orca delete <project>     delete a project's container
       --home                also delete its home (${HOME_HOLDS})
       --yes                 don't ask to confirm
@@ -155,6 +160,8 @@ async function main(all: string[]): Promise<number | Message> {
     switch (command) {
       case "status":
         return status(ctx);
+      case "doctor":
+        return doctor(ctx, { json: values.json });
       case undefined:
         return pick(ctx);
       case "start":
@@ -230,7 +237,7 @@ function say(text: string) {
 main(process.argv.slice(2)).then(
   // A command's outcome is the last thing it prints
   (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l) }, ended), 0)),
-  (err) => {
+  async (err) => {
     const red = process.stderr.isTTY && !process.env.NO_COLOR ? (s: string) => `\x1b[31m${s}\x1b[0m` : (s: string) => s;
     if (err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
       console.error(red(`✗ ${err.message}`));
@@ -243,7 +250,15 @@ main(process.argv.slice(2)).then(
     } else {
       console.error(red(`✗ ${err?.stack ?? err}`));
     }
-    if (stuck(err)) console.error(`\n${recovery(realContext()).join("\n")}`);
+    if (stuck(err)) {
+      // What the doctor's checks find under it (and in its project's container), then what to try next
+      const ctx = realContext();
+      const found = await underFailure(ctx, err, { openFiles: true });
+      if (found.length) ctx.log(healthEvent(found));
+      const down = notPassing(found);
+      if (down.length) console.error(`\norca doctor finds:\n${lines(down).join("\n")}`);
+      console.error(`\n${recovery(ctx).join("\n")}`);
+    }
     process.exit(1);
   },
 );

@@ -1,7 +1,7 @@
 // The dashboard's API, as one table both sides use: the server answers through it (one handler
 // per route, which the compiler requires) and the browser calls through it, so a route can't
 // change on one side only. Pure, like the rest of shared/; its shapes are views.ts's.
-import type { ActionResult, BoxSettingsView, HealthView, InfoView, ProjectDetail, ProjectView, SessionView } from "./views";
+import type { ActionResult, BoxSettingsView, DoctorView, InfoView, ProjectDetail, ProjectView, SessionView } from "./views";
 
 type Method = "GET" | "POST" | "DELETE";
 /** A route: its method and path, and (as types only) its body and result */
@@ -13,7 +13,8 @@ const route =
 
 export const ROUTES = {
   info: route<void, InfoView>()("GET", "/api/info"),
-  health: route<void, HealthView>()("GET", "/api/health"),
+  /** The doctor's checks, without the open-file count (it takes a while) */
+  doctor: route<void, DoctorView>()("GET", "/api/doctor"),
   sessions: route<void, SessionView[]>()("GET", "/api/sessions"),
   projects: route<void, ProjectView[]>()("GET", "/api/projects"),
   /** Makes a project with its code in ~/.orca, and opens it in a terminal */

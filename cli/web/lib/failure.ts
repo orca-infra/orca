@@ -6,6 +6,8 @@ export class ApiFailure extends Error {
     readonly fix?: string,
     /** When orca's machinery failed rather than the request: what to try next, in order */
     readonly recover?: string[],
+    /** And what the doctor's checks found not passing */
+    readonly findings?: { text: string; fix?: string }[],
   ) {
     super(message);
   }

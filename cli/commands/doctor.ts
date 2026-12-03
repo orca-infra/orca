@@ -1,4 +1,4 @@
-import { tilde, type Context, type Message, type Places } from "../context";
+import { tell, tilde, type Context, type Message, type Places } from "../context";
 import { facts, type Facts, type OpenFiles, type ProjectContainer } from "../health";
 import { formatMemory } from "../box-settings";
 import { CURRENT_IMAGE, PROXY } from "../names";
@@ -230,18 +230,25 @@ export const notReady = (ctx: Places, r: Readiness): string | null =>
       : null;
 
 /** orca doctor: checks orca and the systems it depends on, lowest layer first, and says how to fix what isn't working */
-export async function doctor(ctx: Context, opts: { json?: boolean }): Promise<number | Message> {
+/** orca doctor: every check, its summary last; exits 1 when something is down (as brew and npm doctor do), so scripts can act on it */
+export async function doctor(ctx: Context, opts: { json?: boolean }): Promise<number> {
   const outcomes = await checkup(ctx, { projects: "all" }, { openFiles: true });
   ctx.log(healthEvent(outcomes));
+  const count = (s: Status) => outcomes.filter((o) => o.status === s).length;
+  const [down, look] = [count("fail"), count("warn")];
+  const exit = down ? 1 : 0;
   if (opts.json) {
     ctx.say(JSON.stringify(healthJson(outcomes), null, 2));
-    return 0;
+    return exit;
   }
   for (const l of lines(outcomes)) ctx.say(l);
   ctx.say();
-  const count = (s: Status) => outcomes.filter((o) => o.status === s).length;
-  const [down, look] = [count("fail"), count("warn")];
   const toLook = look ? `${look} to look at (!)` : "";
-  if (!down) return { text: `Nothing is down${toLook ? `; ${toLook}` : ""}.` };
-  return { text: `${down === 1 ? "One thing is" : `${down} things are`} down (✗)${toLook ? `, ${toLook}` : ""}: fix the first listed first, then run orca doctor again.`, fix: `What happened: ${logsAt(ctx)}` };
+  tell(
+    ctx,
+    down
+      ? { text: `${down === 1 ? "One thing is" : `${down} things are`} down (✗)${toLook ? `, ${toLook}` : ""}: fix the first listed first, then run orca doctor again.`, fix: `What happened: ${logsAt(ctx)}` }
+      : { text: `Nothing is down${toLook ? `; ${toLook}` : ""}.` },
+  );
+  return exit;
 }

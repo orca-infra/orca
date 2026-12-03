@@ -65,7 +65,7 @@ Usage:
                             and the proxy, and the memory orca's containers use
   orca doctor               check orca and what it depends on (Docker Desktop, Docker, the
                             Mac's file sharing, each running container, the proxy), and
-                            say how to fix what isn't working
+                            say how to fix what isn't working; exits 1 when something is down
       --json                as application/health+json (the IETF draft's format)
   orca delete <project>     delete a project's container
       --home                also delete its home (${HOME_HOLDS})

@@ -7,7 +7,7 @@ import type { Facts, OpenFiles } from "../../health";
 import type { Container } from "../../containers";
 import { docker } from "../../docker";
 import { OrcaError, stuck } from "../../errors";
-import { fakeContext, told } from "../support/fake";
+import { fakeContext } from "../support/fake";
 
 type Box = { project: string; running?: boolean; missing?: string[]; ran?: boolean; oom?: boolean };
 type Given = { answers?: boolean; desktop?: string | null; openFiles?: OpenFiles | null; boxes?: Box[]; proxy?: { needed: boolean; running: boolean } };
@@ -134,14 +134,17 @@ test("orca doctor checks each running project's container, says how it stands, a
   const dir = join(t.home, "dev", "app");
   mkdirSync(dir, { recursive: true });
   await keepRunning(t.ctx, dir);
-  expect((await told(t, doctor(t.ctx, {}) as Promise<{ text: string }>)).text).toBe("Nothing is down.");
+  // Exits 0 when nothing is down, 1 when something is, its summary last
+  expect(await doctor(t.ctx, {})).toBe(0);
+  expect(t.lines.at(-1)).toBe("Nothing is down.");
   t.state.containers.find((c) => c.name === "orca-app")!.missing = ["/home/node"];
-  const m = await told(t, doctor(t.ctx, {}) as Promise<{ text: string }>);
+  t.lines.length = 0;
+  expect(await doctor(t.ctx, {})).toBe(1);
   expect(t.output()).toContain("✗ app's container\n    isn't ready: /home/node");
-  expect(m.text).toStartWith("One thing is down (✗)");
+  expect(t.output()).toMatch(/One thing is down \(✗\)[^\n]*\n  What happened: /);
   expect(readFileSync(join(t.ctx.orcaDir, "logs/orca.log"), "utf8")).toMatch(/health docker:engine=pass .*container:ready\[app\]=fail/);
   t.lines.length = 0;
-  await doctor(t.ctx, { json: true });
+  expect(await doctor(t.ctx, { json: true })).toBe(1);
   expect(JSON.parse(t.output()).status).toBe("fail");
 });
 

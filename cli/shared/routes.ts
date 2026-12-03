@@ -15,6 +15,8 @@ export const ROUTES = {
   info: route<void, InfoView>()("GET", "/api/info"),
   /** The light checks (no command in a container, no open-file count), for every project: what's down under all of them, and each one's own; cheap enough to ask often */
   health: route<void, DoctorView>()("GET", "/api/health"),
+  /** What's under every project, up to a command in each running container (are its folders there: file sharing itself): less often */
+  sharing: route<void, DoctorView>()("GET", "/api/health/sharing"),
   /** Every check, as orca doctor makes them, the open-file count included: on request, as it takes a while */
   doctor: route<void, DoctorView>()("GET", "/api/doctor"),
   sessions: route<void, SessionView[]>()("GET", "/api/sessions"),

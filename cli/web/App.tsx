@@ -3,7 +3,7 @@ import { CheckList, LoadError, NoticeBar, link, notPassing } from "./components/
 import { Button } from "./components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog";
 import { NoticeProvider } from "./lib/notice";
-import { useDoctor, useHealth, useInfo, useProjects } from "./lib/api";
+import { useDoctor, useHealth, useInfo, useProjects, useSharing } from "./lib/api";
 import { cn } from "./lib/utils";
 import { projectOf } from "../shared/project";
 import { Forwards } from "./screens/Forwards";
@@ -81,12 +81,15 @@ function ForwardsStatus() {
 
 /**
  * What's down under every project, on every page, each with its fix; nothing when all's well.
- * From the light checks only (Docker, Docker Desktop, the proxy), so it can look often; one
- * project's findings go on that project, and the rest of the checks run from Run checks.
+ * From the light checks (Docker, Docker Desktop, the proxy), often, and file sharing (are
+ * running containers' folders there), once a minute; one project's findings go on that project,
+ * and the rest of the checks run from Run checks.
  */
 function Down() {
-  const health = useHealth();
-  const down = notPassing(health.data?.checks ?? []).filter((c) => projectOf(c.finding) === undefined);
+  const light = useHealth().data?.checks ?? [];
+  // The slower run adds what the light one doesn't check: file sharing, by every running container's folders
+  const sharing = (useSharing().data?.checks ?? []).filter((c) => !light.some((l) => l.check === c.check));
+  const down = notPassing([...light, ...sharing]).filter((c) => projectOf(c.finding) === undefined);
   return (
     <div role="status" className={cn(down.length ? "mb-6 rounded-md border border-destructive/40 px-4 py-3 text-sm" : "hidden")}>
       {down.length > 0 && <CheckList checks={down} />}

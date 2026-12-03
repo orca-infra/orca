@@ -50,6 +50,19 @@ test("Docker down is at the top of every page, with its fix", async () => {
   expect(screen.getByRole("status").textContent).toContain("docker desktop restart");
 });
 
+test("file sharing down, every running container missing its folders, is at the top of the page; one container's alone isn't", async () => {
+  const { screen } = await open("/", [{ name: "app", container: "running", missing: ["/workspace"] }, { name: "web", container: "running", missing: ["/workspace"] }]);
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("✗ Folders from this Mac: no running container has its folders (app, web)"));
+  expect(screen.getByRole("status").textContent).toContain("Free file sharing's open files");
+});
+
+test("one container missing its folders is that project's, not file sharing's: no banner", async () => {
+  const { screen, requests } = await open("/", [{ name: "app", container: "running", missing: ["/workspace"] }, { name: "web", container: "running" }]);
+  await waitFor(() => expect(requests.some((r) => r.path === "/api/health/sharing")).toBe(true));
+  await screen.findByRole("link", { name: "web" });
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
 test("Run checks runs every check orca doctor makes and shows each", async () => {
   const { screen, requests } = await open("/", [{ name: "app", container: "running", missing: ["/workspace"] }]);
   expect(requests.some((r) => r.path === "/api/doctor")).toBe(false);

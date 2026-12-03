@@ -248,10 +248,15 @@ test("health: the light checks for every project, never a command in a container
   expect(execs()).toBeGreaterThan(0);
   expect(page.body.checks).toContainEqual(expect.objectContaining({ check: "container:ready", status: "fail" }));
   expect(page.body.checks.map((c: { check: string }) => c.check)).not.toContain("file-sharing:folders");
+  // File sharing, for the top of the page: every running container asked, no project's own findings
+  const sharing = await t.call("GET", "/api/health/sharing");
+  expect(sharing.body.checks.map((c: { check: string }) => c.check)).toContain("file-sharing:folders");
+  expect(sharing.body.checks.map((c: { check: string }) => c.check)).not.toContain("file-sharing:open-files");
+  expect(sharing.body.checks.filter((c: { finding: object }) => "project" in c.finding)).toEqual([]);
   await t.call("GET", "/api/health");
   await t.call("GET", "/api/projects/app/health");
   const health_ = readFileSync(join(t.ctx.orcaDir, "logs/orca.log"), "utf8").split("\n").filter((l) => l.includes(" health "));
-  expect(health_).toHaveLength(2);
+  expect(health_).toHaveLength(3);
 });
 
 test("doctor gives each check with its fix; a failure of orca's machinery comes with what the checks find and what to try next, a wrong request without", async () => {

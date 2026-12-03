@@ -47,6 +47,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       newProjectFolder: tilde(ctx, ownWorkspaceDir(ctx, "<name>")),
     }),
     health: () => checks("light", { projects: "all", cost: "light" }),
+    sharing: () => checks("sharing", { projects: [], cost: "moderate" }),
     doctor: () => checks("all", { projects: "all" }),
     sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {

@@ -16,11 +16,12 @@ export type Found = { status: Status; finding: Finding; observed?: { value: numb
 /**
  * What a check costs to run: light asks only what Docker, Docker Desktop and orca already say
  * (their state, the container listing), cheap enough for a page that looks every few seconds;
- * each runs a command in every running container in the scope; heavy looks into every running
- * container or counts file sharing's open files, whatever the scope.
+ * each runs a command in every running container in the scope; moderate runs one in every
+ * running container, whatever the scope; heavy counts file sharing's open files, or asks
+ * docker stats, which take a while.
  */
-export type Cost = "light" | "each" | "heavy";
-const COSTS: Cost[] = ["light", "each", "heavy"];
+export type Cost = "light" | "each" | "moderate" | "heavy";
+const COSTS: Cost[] = ["light", "each", "moderate", "heavy"];
 /**
  * Which checks a run makes: for which projects (every one, or those named: none for only what's
  * under every project), and up to what cost (every check when not said, as `orca doctor`)
@@ -91,7 +92,7 @@ export const CHECKS: Check[] = [
   {
     // None of several running containers having its folders is file sharing itself, not the containers
     name: "file-sharing:folders",
-    cost: "heavy",
+    cost: "moderate",
     needs: ["docker:engine", "file-sharing:open-files"],
     run: async (f) => {
       const running = (await f.containers()).filter((c) => c.container.running);

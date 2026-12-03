@@ -16,7 +16,7 @@ export type Container = {
   /** Its resources: memory in bytes and CPUs, 0 for no limit */
   memory: number;
   cpus: number;
-  /** A process in it ran out of memory (Docker's own flag) */
+  /** A process in it was killed for lack of memory since it last started (Docker's own flag, State.OOMKilled) */
   oomKilled: boolean;
 };
 

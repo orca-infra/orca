@@ -3,6 +3,7 @@ import { OrcaError } from "../errors";
 import { type Context } from "../context";
 import { REPO } from "../release";
 import { installBuild, type SelfUpdate } from "./update";
+import { table, type Cell } from "../style";
 
 const SHOWN = 10;
 const previousOf = (s: SelfUpdate) => `${s.execPath}.previous`;
@@ -14,11 +15,14 @@ async function previousVersion(ctx: Context, s: SelfUpdate): Promise<string | nu
   return r.code === 0 ? r.stdout.trim() : "unknown";
 }
 
-/** This build, the previous one, and the published ones, newest first. */
+/** This build, the previous one, and the published ones, newest first: tables, as orca image ls */
 export async function selfLs(ctx: Context, s: SelfUpdate): Promise<void> {
   const previous = await previousVersion(ctx, s);
-  ctx.say(`Current: ${s.version}${s.built ? ` (${s.built})` : ""}`);
-  ctx.say(previous ? `Previous: ${previous}. Go back to it: orca self use previous` : "Previous: none yet (one is kept whenever orca self use or orca update replaces it).");
+  for (const l of table(ctx.color, ["ORCA", "BUILD", "BUILT"], [
+    ["current", s.version, s.built ?? "-"],
+    ["previous", previous ?? "-"],
+  ]))
+    ctx.say(l);
   ctx.say();
 
   const r = await s.fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`).catch(() => null);
@@ -27,12 +31,13 @@ export async function selfLs(ctx: Context, s: SelfUpdate): Promise<void> {
     return;
   }
   const builds = ((await r.json()) as { tag_name: string; published_at: string }[]).filter((b) => b.tag_name.startsWith("cli-"));
-  ctx.say("Published, newest first. Switch to one: orca self use <build>");
-  for (const b of builds.slice(0, SHOWN)) {
+  const rows: Cell[][] = builds.slice(0, SHOWN).map((b) => {
     const version = b.tag_name.slice(4);
-    const note = version === s.version ? "  current" : version === previous ? "  previous" : "";
-    ctx.say(`  ${version}  ${b.published_at.slice(0, 10)}${note}`);
-  }
+    return [version, b.published_at.slice(0, 10), version === s.version ? { text: "current", format: "green" } : version === previous ? "previous" : ""];
+  });
+  for (const l of table(ctx.color, ["PUBLISHED", "DATE", ""], rows)) ctx.say(l);
+  ctx.say();
+  ctx.say("Switch: orca self use <published|latest|previous>");
 }
 
 /** Switches to a published build, the newest ("latest"), or back to the previous one; the one it replaces becomes previous. */

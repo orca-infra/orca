@@ -34,16 +34,15 @@ test("image ls: the current and previous images, which projects use them, and wh
   );
   await imageLs(t.ctx);
   const out = t.output();
-  expect(out).toContain("Current: built 2026-11-20 06:00; used by app. New containers are made from it.");
-  expect(out).toContain("Previous: built 2026-11-04 00:02; used by web. Go back to it: orca image use previous");
-  expect(out).toContain("api: on another image, built 2026-10-31 00:01");
-  expect(out).toMatch(/2026-11-20-aaaaaaa {2}current\n {2}2026-11-04-bbbbbbb$/m);
+  expect(out).toContain(["IMAGE     BUILT             USED BY", "current   2026-11-20 06:00  app", "previous  2026-11-04 00:02  web"].join("\n"));
+  expect(out).toContain(["PROJECT  IMAGE     BUILT", "api      older     2026-10-31 00:01", "app      current   -", "web      previous  2026-11-04 00:02"].join("\n"));
+  expect(out).toContain(["PUBLISHED           ON THIS MAC", "2026-11-20-aaaaaaa  current", "2026-11-04-bbbbbbb  -"].join("\n"));
 });
 
 test("image ls offline still shows what's on this Mac", async () => {
   const t = world([]);
   await imageLs(t.ctx);
-  expect(t.output()).toContain("Current: built 2026-11-20 06:00");
+  expect(t.output()).toContain("current   2026-11-20 06:00");
   expect(t.output()).toContain("Published: couldn't be read");
 });
 
@@ -96,9 +95,8 @@ test("self ls: this build, the previous one, and the published ones", async () =
   const { s } = orca(t, {}, "prev");
   t.ctx.host = async () => ({ code: 0, stdout: "zzz\n", stderr: "" });
   await selfLs(t.ctx, s);
-  expect(t.output()).toContain("Current: aaa (2026-11-20)");
-  expect(t.output()).toContain("Previous: zzz. Go back to it: orca self use previous");
-  expect(t.output()).toMatch(/ccc {2}2026-11-24\n {2}aaa {2}2026-11-20 {2}current/);
+  expect(t.output()).toContain(["ORCA      BUILD  BUILT", "current   aaa    2026-11-20", "previous  zzz"].join("\n"));
+  expect(t.output()).toContain(["PUBLISHED  DATE", "ccc        2026-11-24", "aaa        2026-11-20  current"].join("\n"));
 });
 
 test("self use previous swaps the two, so it can swap back", async () => {

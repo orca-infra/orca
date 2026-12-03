@@ -12,9 +12,9 @@ test("orca status: each project's state and what keeps it up, its memory, the fo
   await keepRunning(t.ctx, dir);
   t.lines.length = 0;
   expect(await status(t.ctx)).toBe(0);
-  expect(t.output()).toMatch(/^app\s+● running, kept up, using 1 GB\s+~\/dev\/app$/m);
+  expect(t.output()).toMatch(/^app\s+● running, kept up\s+1 GB\s+~\/dev\/app$/m);
   expect(t.output()).toContain("Forwards: none (the proxy is");
-  expect(t.output()).toContain("Memory: orca's 1 running container uses 1 GB of the 16 GB Docker has in all");
+  expect(t.output()).toContain("Memory: orca's 1 running container uses 1 GB / 16 GB");
 });
 
 test("orca status with no projects says how to make one", async () => {

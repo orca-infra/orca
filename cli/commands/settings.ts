@@ -40,9 +40,9 @@ export async function settings(ctx: Context, project: string | null, opts: Setti
   } else {
     const e = effective(ctx, p.name);
     const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
-    outcome = { text: `${p.name}: ${formatMemory(e.memory)} of memory (${source(e.from.memory)}), ${e.cpus} CPUs (${source(e.from.cpus)})${used ? `; using ${used} of memory now` : ""}.` };
+    outcome = { text: `${p.name}: ${formatMemory(e.memory)} memory (${source(e.from.memory)}), ${e.cpus} CPUs (${source(e.from.cpus)})${used ? `, using ${used}` : ""}` };
   }
-  if (total) ctx.say(`Docker has ${formatMemory(total.memory)} and ${total.cpus} CPUs in all, shared by every container.`);
+  if (total) ctx.say(`Docker: ${formatMemory(total.memory)}, ${total.cpus} CPUs, shared by all containers`);
   warn(ctx, effective(ctx, p.name), total);
   return outcome;
 }

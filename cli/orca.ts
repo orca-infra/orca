@@ -19,6 +19,7 @@ import { status } from "./commands/status";
 import { doctor, healthEvent, lines, notPassing, underFailure } from "./commands/doctor";
 import { recovery } from "./commands/recovery";
 import { realContext, tell, type Message } from "./context";
+import { colorFor, style } from "./style";
 import { optionalIds } from "./creation";
 import { serve } from "./server/serve";
 import { drawView, show, VIEW_COMMAND } from "./ui/show";
@@ -90,6 +91,10 @@ Usage:
       --image <name>        as for orca image use
       -- <command>          run a command instead of a shell
 
+Every command:
+      --no-color            plain output; also with NO_COLOR or TERM=dumb set, and when
+                            the output isn't a terminal. --json output is never colored
+
 Your code is never deleted. Projects are in ~/.orca/projects; settings in
 ~/.orca/config.json (e.g. {"proxyPort": 7320, "boxSettings": {"memory": "12g"}}).`;
 
@@ -103,6 +108,8 @@ async function main(all: string[]): Promise<number | Message> {
   const dd = all.indexOf("--");
   const argv = dd < 0 ? all : all.slice(0, dd);
   const inner = dd < 0 ? undefined : all.slice(dd + 1);
+  // Before parsing, so even a parse error is plain; NO_COLOR is what everything checks
+  if (argv.includes("--no-color")) process.env.NO_COLOR = "1";
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -125,6 +132,7 @@ async function main(all: string[]): Promise<number | Message> {
       kind: { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
+      "no-color": { type: "boolean" },
     },
   });
   // What to do when something's wrong comes first: that's when help is looked for
@@ -236,19 +244,22 @@ function say(text: string) {
 
 main(process.argv.slice(2)).then(
   // A command's outcome is the last thing it prints
-  (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l) }, ended), 0)),
+  (ended) => process.exit(typeof ended === "number" ? ended : (tell({ say: (l = "") => console.log(l), color: colorFor(process.stdout) }, ended), 0)),
   async (err) => {
-    const red = process.stderr.isTTY && !process.env.NO_COLOR ? (s: string) => `\x1b[31m${s}\x1b[0m` : (s: string) => s;
+    const paint = style(colorFor(process.stderr));
+    const red = (s: string) => paint("red", s);
+    // Written as is: on a terminal, Bun colors all of console.error's output red
+    const error = (s: string) => void process.stderr.write(`${s}\n`);
     if (err?.code?.startsWith?.("ERR_PARSE_ARGS")) {
-      console.error(red(`✗ ${err.message}`));
-      console.error("  See: orca --help");
+      error(red(`✗ ${err.message}`));
+      error("  See: orca --help");
       process.exit(1);
     }
     if (err instanceof OrcaError) {
-      console.error(red(`✗ ${err.message}`));
-      if (err.fix) console.error(`  ${err.fix}`);
+      error(red(`✗ ${err.message}`));
+      if (err.fix) error(`  ${paint("cyan", err.fix)}`);
     } else {
-      console.error(red(`✗ ${err?.stack ?? err}`));
+      error(red(`✗ ${err?.stack ?? err}`));
     }
     if (stuck(err)) {
       // What the doctor's checks find under it (and in its project's container), then what to try next
@@ -256,8 +267,8 @@ main(process.argv.slice(2)).then(
       const found = await underFailure(ctx, err, { openFiles: true });
       if (found.length) ctx.log(healthEvent(found));
       const down = notPassing(found);
-      if (down.length) console.error(`\norca doctor finds:\n${lines(down).join("\n")}`);
-      console.error(`\n${recovery(ctx).join("\n")}`);
+      if (down.length) error(`\norca doctor finds:\n${lines(down, colorFor(process.stderr)).join("\n")}`);
+      error(`\n${recovery(ctx).join("\n")}`);
     }
     process.exit(1);
   },

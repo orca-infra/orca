@@ -17,14 +17,14 @@ export async function status(ctx: Context): Promise<number> {
     dockerTotal(ctx),
     Promise.all(running.map(async (p) => [p.name, bytes((await memoryUsed(ctx, p.container!.name)) ?? "")] as const)).then((all) => new Map(all)),
   ]);
-  const uses = (name: string) => (used.get(name) ? `, using ${formatMemory(used.get(name)!)}` : "");
+  const memory = { header: "MEMORY", cell: (p: { name: string }) => (used.get(p.name) ? formatMemory(used.get(p.name)!) : "-") };
   if (projects.length === 0) ctx.say(NO_PROJECTS);
-  else for (const line of projectLines(ctx, projects, live, (p) => uses(p.name))) ctx.say(line);
+  else for (const line of projectLines(ctx, projects, live, [memory])) ctx.say(line);
   ctx.say();
   const forwards = allForwards(ctx);
   if (forwards.length) for (const line of forwardLines(ctx, forwards, proxy)) ctx.say(line);
   else ctx.say(`Forwards: none (the proxy is ${proxy.running ? "running" : "stopped"})`);
   const sum = [...used.values()].reduce((a, b) => a + b, 0);
-  ctx.say(`Memory: orca's ${running.length} running container${running.length === 1 ? "" : "s"} use${running.length === 1 ? "s" : ""} ${formatMemory(sum)}${total ? ` of the ${formatMemory(total.memory)} Docker has in all` : ""}`);
+  ctx.say(`Memory: orca's ${running.length} running container${running.length === 1 ? "" : "s"} use${running.length === 1 ? "s" : ""} ${formatMemory(sum)}${total ? ` / ${formatMemory(total.memory)}` : ""}`);
   return 0;
 }

@@ -104,11 +104,11 @@ terminals() {
   [ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)" = "3221225472 2000000000" ] || fail "the container should have the new memory and CPUs"
   [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
   "$ORCA" settings demo | tee out.txt
-  grep -q "using .* of memory now" out.txt || fail "settings should show what it uses"
+  grep -q "CPUs (.*), using " out.txt || fail "settings should show what it uses"
 
   step "doctor finds nothing down, from Docker's own answers and the container's folders; status shows demo running; the logs keep what orca did"
   "$ORCA" doctor | tee out.txt
-  grep -q "✓ Folders from this Mac: there in all 1 running" out.txt || fail "doctor should find demo's folders there"
+  grep -q "✓ Folders from this Mac: present in 1/1 running containers" out.txt || fail "doctor should find demo's folders there"
   grep -q "✓ demo's container: ready for terminals" out.txt || fail "doctor should find demo's container ready"
   grep -q "Nothing is down" out.txt || fail "doctor should find nothing down"
   "$ORCA" doctor --json | tee out.txt
@@ -206,7 +206,7 @@ forwards() {
 
   step "list shows the forward"
   "$ORCA" list | tee out.txt
-  grep -q "http://3000.demo.localhost:7320 → demo:3000" out.txt || fail "list should show the forward"
+  grep -Eq "^http://3000.demo.localhost:7320 +demo:3000$" out.txt || fail "list should show the forward"
 
   step "removing the last forward stops the proxy"
   "$ORCA" forward --remove 3000 --project demo

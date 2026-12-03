@@ -52,9 +52,9 @@ test("showing them says where each comes from, what it uses now, and what Docker
   t.state.containers[0].used = "2.1GiB";
   await told(t, settings(t.ctx, "app", { memory: "12g" }));
   await told(t, settings(t.ctx, "app", {}));
-  expect(t.output()).toContain("app: 12 GB of memory (its own), 4 CPUs (orca's default)");
-  expect(t.output()).toContain("using 2.1GiB of memory now");
-  expect(t.output()).toContain("Docker has 16 GB and 10 CPUs in all, shared by every container.");
+  expect(t.output()).toContain("app: 12 GB memory (its own), 4 CPUs (orca's default)");
+  expect(t.output()).toContain(", using 2.1GiB");
+  expect(t.output()).toContain("Docker: 16 GB, 10 CPUs, shared by all containers");
 });
 
 test('"default" goes back to the defaults', async () => {

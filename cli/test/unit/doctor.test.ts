@@ -47,8 +47,8 @@ test("every check is named component:measurement, once, and needs only checks li
 test("all well: each check passes, on a line of its own with its mark", async () => {
   const o = await run({});
   expect(o.filter((x) => x.status !== "pass")).toEqual([]);
-  expect(lines(o)).toContain("✓ Folders from this Mac: there in all 2 running that could be asked");
-  expect(lines(o)).toContain("✓ File sharing's open files: 900 open (p), 0% of the 245,760 macOS allows a process");
+  expect(lines(o)).toContain("✓ Folders from this Mac: present in 2/2 running containers");
+  expect(lines(o)).toContain("✓ File sharing: 900 open files (p), 0% of 245,760 max per process");
   expect(lines(o)).toContain("✓ a's container: ready for terminals");
 });
 
@@ -76,7 +76,7 @@ test("Docker Desktop not running is below Docker itself", async () => {
 
 test("every running container missing its folders is file sharing itself, so the containers aren't judged one by one", async () => {
   const o = await run({ boxes: [{ project: "a", missing: ["/workspace"] }, { project: "b", missing: ["/workspace"] }] });
-  expect(findings(o)).toEqual([{ text: "Folders from this Mac: no running container has its folders (a, b).", fix: expect.stringMatching(/drop_caches.*docker desktop restart/) }]);
+  expect(findings(o)).toEqual([{ text: "Folders from this Mac: no running container has its folders (a, b).", fix: expect.stringMatching(/--user root .*drop_caches.*docker desktop restart/) }]);
   expect(by(o, "container:ready")).toEqual(["not checked"]);
 });
 
@@ -101,10 +101,12 @@ test("open files at macOS's maximum fail, the one limit judged, and what's above
   expect(by(unknown, "file-sharing:folders")).toEqual(["pass"]);
 });
 
-test("the proxy down with forwards fails; a process out of memory is to look at", async () => {
-  const o = await run({ proxy: { needed: true, running: false }, boxes: [{ project: "a", oom: true }] });
+test("the proxy down with forwards fails; a process killed for lack of memory is to look at, running or stopped", async () => {
+  const o = await run({ proxy: { needed: true, running: false }, boxes: [{ project: "a", oom: true }, { project: "b", running: false, oom: true }] });
+  const more = (p: string) => `Give it more: orca settings ${p} --memory <amount>; if Docker as a whole ran short, give Docker Desktop more memory (Settings, Resources)`;
   expect(findings(o)).toEqual([
-    { text: "a's memory: a process in its container ran out of memory in its last run.", fix: "Give it more: orca settings a --memory <amount>" },
+    { text: "a's memory: Linux killed a process in its container for lack of memory since the container started (its own memory limit, or Docker's memory as a whole).", fix: more("a") },
+    { text: "b's memory: Linux killed a process in its container for lack of memory during its last run (its own memory limit, or Docker's memory as a whole).", fix: more("b") },
     { text: "Forwards proxy: it isn't running, so no forward answers.", fix: "Start it: docker start orca-proxy" },
   ]);
 });
@@ -122,7 +124,7 @@ test("--json: the IETF draft's vocabulary, a status and checks keyed component:m
   const o = await run({ boxes: [{ project: "a", missing: ["/workspace"] }, { project: "b" }] });
   const j = healthJson(o);
   expect(j.status).toBe("fail");
-  expect(j.checks["docker:engine"]).toEqual([{ status: "pass", output: "27.0.0, 16 GB and 10 CPUs in all" }]);
+  expect(j.checks["docker:engine"]).toEqual([{ status: "pass", output: "27.0.0, 16 GB, 10 CPUs" }]);
   expect(j.checks["container:ready"][0]).toEqual({ componentId: "a", status: "fail", output: expect.stringMatching(/^isn't ready: .*\norca stop a/) });
   expect(j.checks["file-sharing:open-files"]).toEqual([{ status: "pass", output: expect.any(String), observedValue: 900, observedUnit: "files" }]);
   // What wasn't checked is left out

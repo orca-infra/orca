@@ -11,9 +11,9 @@ import { DEPTH, SKIPPED, workspaceFile, type WorkspaceNews } from "../workspace-
 import { applySettings, describeResources, effective } from "../box-settings";
 import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
-import { activity, describe, keepUp, listTerminals, nextName, notReady, readiness } from "../terminals";
+import { activity, describe, keepUp, listTerminals, nextName, readiness } from "../terminals";
 import { filesOpen } from "../health";
-import { FREE_OPEN_FILES, openFiles, RESTART_DOCKER } from "./status";
+import { FREE_OPEN_FILES, notReady, openFiles, RESTART_DOCKER } from "./status";
 import { shellArgs, terminalArgs } from "../in-container";
 import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
 import { configFile, HOME_HOLDS, homeDir } from "../state";

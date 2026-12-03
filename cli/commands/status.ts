@@ -1,8 +1,8 @@
-import type { Context, Message, Places } from "../context";
+import { tilde, type Context, type Message, type Places } from "../context";
 import { health, type Health } from "../health";
 import { formatMemory } from "../box-settings";
 import { CURRENT_IMAGE, PROXY } from "../names";
-import { notReady } from "../terminals";
+import type { Readiness } from "../terminals";
 import type { LogEvent } from "../log";
 import { logsAt } from "./recovery";
 
@@ -69,6 +69,14 @@ export const openFiles = (f: OpenFiles) =>
   "count" in f
     ? `${n(f.count)} files open (${f.process})${f.max ? `, ${Math.round((100 * f.count) / f.max)}% of the ${n(f.max)} macOS allows a process${atLimit(f) ? ": at the limit, so it can't open any more" : ""}` : ""}`
     : `its open files can't be counted (${f.unknown})`;
+
+/** What a container lacks for a terminal, as a clause; null when nothing */
+export const notReady = (ctx: Places, r: Readiness): string | null =>
+  !r.ran
+    ? `Docker couldn't run a command in it (${r.said})`
+    : r.missing.length
+      ? `${r.missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${r.missing.length === 1 ? "isn't" : "aren't"} there inside it`
+      : null;
 
 /** What status found, as numbers and states for the log */
 export const healthEvent = (h: Health): LogEvent => ({

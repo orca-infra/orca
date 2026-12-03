@@ -1,4 +1,4 @@
-import { tilde, type Places, type Runtime } from "./context";
+import type { Places, Runtime } from "./context";
 import { hasTerminals } from "./compat";
 import { dockerSaid, probe } from "./docker";
 import { type Container } from "./containers";
@@ -52,14 +52,6 @@ export async function readiness(ctx: Runtime, container: string, mounted: Mounte
   const lines = ranOutput(check, r.stdout);
   return { ran: Boolean(lines), said: lines ? null : dockerSaid(r).split("\n")[0], missing: mounted.filter((m) => lines?.includes(`missing ${m.target}`)) };
 }
-
-/** What a container lacks for a terminal, as a clause; null when nothing */
-export const notReady = (ctx: Places, r: Readiness): string | null =>
-  !r.ran
-    ? `Docker couldn't run a command in it (${r.said})`
-    : r.missing.length
-      ? `${r.missing.map((m) => `${m.target} (${tilde(ctx, m.source)} on this Mac)`).join(" and ")} ${r.missing.length === 1 ? "isn't" : "aren't"} there inside it`
-      : null;
 
 /** The terminals open in a running container. */
 export const listTerminals = async (ctx: Runtime & Places, container: string) => (await activity(ctx, container)).terminals;

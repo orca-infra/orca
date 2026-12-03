@@ -1,4 +1,5 @@
 import type { MessageView } from "./shared/views";
+import { colorFor, style } from "./style";
 import { createServer } from "node:net";
 import { OrcaError } from "./errors";
 import { lookup } from "node:dns/promises";
@@ -79,11 +80,11 @@ export function realContext(): Context {
     orcaDir,
     home,
     say: (line = "") => console.log(line),
-    warn: (m) => tellWarning({ say: (l = "") => console.log(l) }, m),
+    warn: (m) => tellWarning({ say: (l = "") => console.log(l), color: colorFor(process.stdout) }, m),
     ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
     // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
     choose: null,
-    color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
+    color: colorFor(process.stdout),
     launch: async (argv) => {
       const proc = Bun.spawn(argv, { stdio: ["ignore", "ignore", "pipe"] });
       if ((await proc.exited) !== 0) throw new OrcaError(`Couldn't open a terminal: ${(await new Response(proc.stderr).text()).trim()}`);
@@ -120,11 +121,11 @@ export function tilde(ctx: Places, path: string): string {
   return path === ctx.home || path.startsWith(ctx.home + "/") ? "~" + path.slice(ctx.home.length) : path;
 }
 
-/** A message as the command line shows it: its text, then its fix, indented */
-export function tell(ctx: Pick<Console, "say">, m: Message) {
-  ctx.say(m.text);
-  if (m.fix) ctx.say(`  ${m.fix}`);
+/** A message as the command line shows it: its text, then its fix, indented (in cyan, with color) */
+export function tell(ctx: Pick<Console, "say"> & Partial<Pick<Console, "color">>, m: Message, mark = "") {
+  ctx.say(`${mark}${m.text}`);
+  if (m.fix) ctx.say(`  ${style(Boolean(ctx.color))("cyan", m.fix)}`);
 }
 
-/** A warning as the command line shows it: marked, so it reads as one there as on the dashboard */
-export const tellWarning = (ctx: Pick<Console, "say">, m: Message) => tell(ctx, { text: `! ${m.text}`, fix: m.fix });
+/** A warning as the command line shows it: marked (in yellow, with color), so it reads as one there as on the dashboard */
+export const tellWarning = (ctx: Pick<Console, "say"> & Partial<Pick<Console, "color">>, m: Message) => tell(ctx, m, `${style(Boolean(ctx.color))("yellow", "!")} `);

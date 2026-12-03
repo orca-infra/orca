@@ -1,6 +1,7 @@
 import { generation, olderFor } from "../compat";
-import { tilde, type Context, type Mac, type Places } from "../context";
-import { IMAGE_UPDATE, keptBy, stateOf, symbol } from "../present";
+import { tilde, type Console, type Context, type Mac, type Places } from "../context";
+import { style } from "../style";
+import { IMAGE_UPDATE, keptBy, stateOf, symbol, tone } from "../present";
 import { loadProjects, type Project } from "../projects";
 import { proxyState, type ProxyState } from "../proxy";
 import { activities, type Activity } from "../terminals";
@@ -38,25 +39,28 @@ export async function list(ctx: Context, opts: { json?: boolean }): Promise<void
 export const NO_PROJECTS = "No projects yet. Start one in a folder with `orca start`, or make a new one with `orca new <name>`.";
 
 /** Each project on a line: its name, state and what keeps it up, folder, and anything to know */
-export function projectLines(ctx: Places, projects: Project[], live: Map<string, Activity>, extra: (p: Project) => string = () => ""): string[] {
+export function projectLines(ctx: Places & Pick<Console, "color">, projects: Project[], live: Map<string, Activity>, extra: (p: Project) => string = () => ""): string[] {
   const width = Math.max(...projects.map((p) => p.name.length));
   const label = (p: Project) => {
     const kept = keptBy(live.get(p.name));
     return `${symbol[stateOf(p)]} ${stateOf(p)}${kept ? `, ${kept}` : ""}${extra(p)}`;
   };
   const stateWidth = Math.max(...projects.map((p) => label(p).length));
+  const paint = style(ctx.color);
   return projects.map((p) => {
     const folder = p.folder ? tilde(ctx, p.folder) : "";
     const older = p.container && olderFor(p.container).length ? "  made by an older orca" : "";
-    return `${p.name.padEnd(width)}  ${label(p).padEnd(stateWidth)}  ${folder}${p.outdated ? `  ${IMAGE_UPDATE}` : ""}${older}`.trimEnd();
+    const t = tone[stateOf(p)];
+    const state = t ? paint(t, label(p).padEnd(stateWidth)) : label(p).padEnd(stateWidth);
+    return `${p.name.padEnd(width)}  ${state}  ${folder}${p.outdated ? `  ${paint("yellow", IMAGE_UPDATE)}` : ""}${older}`.trimEnd();
   });
 }
 
 /** The forwards, under a line saying where the proxy listens and whether it runs */
-export function forwardLines(ctx: Places & Mac, forwards: ({ project: string } & Forward)[], proxy: ProxyState): string[] {
+export function forwardLines(ctx: Places & Mac & Pick<Console, "color">, forwards: ({ project: string } & Forward)[], proxy: ProxyState): string[] {
   const ports = [proxy.port, ...proxy.ports].join(", :");
   return [
-    `Forwards (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`,
+    `${style(ctx.color)("bold", "Forwards")} (proxy on 127.0.0.1:${ports}, ${proxy.running ? "running" : "stopped: starts with orca start or orca forward"}):`,
     ...forwards.flatMap((f) => [urlFor(ctx, f.port, f.project), ...f.urls].map((url) => `  ${url} → ${f.project}:${f.port}`)),
   ];
 }

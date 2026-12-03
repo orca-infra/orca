@@ -2,6 +2,11 @@
 
 What people using Orca should know, newest first: anything they have to do (marked **Action needed**), changes they'd notice, and new things worth knowing about. Everything else is in the git history. `orca update` links here; updating Orca in a project (`/install-orca`) shows the entries since that project's last update.
 
+## 2026-12-03
+
+- `orca doctor`'s fix for file sharing's open files runs as root (`--user root`): it failed with "Permission denied" before.
+- On a terminal, the command line's output is in color: ✓ green, ! yellow, ✗ red, what wasn't checked dimmed, fixes in cyan, running projects green. It's plain with `--no-color`, `NO_COLOR` or `TERM=dumb`, when piped, and for `--json`. Status lines are terser too ("4 GB / 15.6 GB").
+
 ## 2026-12-02
 
 - `orca doctor` checks orca and what it depends on, lowest layer first: Docker Desktop, Docker, the Mac's file sharing (how many files Docker's file-sharing process has open, of the most macOS allows a process, and whether running containers have their folders), each running project's container, memory (any process killed for lack of it), and the forwards proxy. One line per check, marked ✓, ! (to look at) or ✗ (down), with how to fix anything not passing; what stands on something down is marked not checked. When file sharing is what's down, it first says how to free its open files without restarting Docker Desktop: Apple's virtualization framework keeps a file open for every file the VM has cached, and dropping that cache closes them. `orca doctor --json` gives the same in the format of the IETF draft for health checks (`application/health+json`). The dashboard shows what isn't passing at the top. It exits 1 when something is down, so scripts can act on it.

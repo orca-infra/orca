@@ -1,4 +1,5 @@
 import { tell, tilde, type Context, type Message, type Places } from "../context";
+import { style } from "../style";
 import { facts, type Facts, type OpenFiles, type ProjectContainer } from "../health";
 import { formatMemory } from "../box-settings";
 import { CURRENT_IMAGE, PROXY } from "../names";
@@ -181,10 +182,18 @@ export const underFailure = (ctx: Context, e: unknown, opts: { openFiles: boolea
 export const notPassing = (outcomes: Outcome[]) => outcomes.filter((o) => o.status === "warn" || o.status === "fail");
 
 const MARK: Record<Outcome["status"], string> = { pass: "✓", warn: "!", fail: "✗", "not checked": "-" };
+const TONE = { pass: "green", warn: "yellow", fail: "red", "not checked": "dim" } as const;
 
-/** Outcomes as the command line shows them: one line each, and under anything not passing, its detail and fix */
-export const lines = (outcomes: Outcome[]): string[] =>
-  outcomes.flatMap((o) => (o.status === "pass" || o.status === "not checked" ? [`${MARK[o.status]} ${o.about}: ${o.text}`] : [`${MARK[o.status]} ${o.about}`, `    ${o.text}`, ...(o.fix ? [`    ${o.fix}`] : [])]));
+/** Outcomes as the command line shows them: one line each, and under anything not passing, its detail and fix; with color, marks by status, not checked dim, fixes cyan */
+export const lines = (outcomes: Outcome[], color = false): string[] => {
+  const paint = style(color);
+  return outcomes.flatMap((o) => {
+    const mark = paint(TONE[o.status], MARK[o.status]);
+    if (o.status === "not checked") return [paint("dim", `${MARK[o.status]} ${o.about}: ${o.text}`)];
+    if (o.status === "pass") return [`${mark} ${o.about}: ${o.text}`];
+    return [`${mark} ${paint("bold", o.about)}`, `    ${o.text}`, ...(o.fix ? [`    ${paint("cyan", o.fix)}`] : [])];
+  });
+};
 
 /** What isn't passing, as messages */
 export const findings = (outcomes: Outcome[]): Message[] => notPassing(outcomes).map((o) => ({ text: `${o.about}: ${o.text}.`, fix: o.fix }));
@@ -250,7 +259,7 @@ export async function doctor(ctx: Context, opts: { json?: boolean }): Promise<nu
     ctx.say(JSON.stringify(healthJson(outcomes), null, 2));
     return exit;
   }
-  for (const l of lines(outcomes)) ctx.say(l);
+  for (const l of lines(outcomes, ctx.color)) ctx.say(l);
   ctx.say();
   const toLook = look ? `${look} to look at (!)` : "";
   tell(

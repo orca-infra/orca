@@ -48,11 +48,16 @@ jobs:
   e2e:
     needs: [changes, test]
     if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-24.04
+    # Podman on Ubuntu 26.04's runner: 5.7 (24.04's is 4.9, older than orca supports)
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        runtime: [docker, podman]
+        include:
+          - runtime: docker
+            os: ubuntu-24.04
+          - runtime: podman
+            os: ubuntu-26.04
     name: e2e (${{ matrix.runtime }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

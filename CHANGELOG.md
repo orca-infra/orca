@@ -4,7 +4,8 @@ What people using Orca should know, newest first: anything they have to do (mark
 
 ## 2026-12-04
 
-- Podman can run your projects instead of Docker Desktop: set `"runtime": "podman"` in `~/.orca/config.json` (or `ORCA_RUNTIME=podman` for one command); Docker Desktop stays the default. orca talks to Podman through the `docker` command (install it alone with `brew install docker`), pointed at the Podman machine's own socket, never your default Docker context. `orca doctor` checks the Podman machine and `orca status` names the runtime. What Podman can't do here, orca says when it matters: a forward URL on a port below 1024 (rootless Podman can't publish one), a project folder the Podman machine doesn't share (it shares your home unless made with others). Before Podman 5.1, box settings can't change an existing container (Podman's own changes wouldn't survive a restart): orca says so, and they apply when the container is remade. File sharing's open files aren't counted on Podman.
+- Podman (5.0 or later) can run your projects instead of Docker Desktop: set `"runtime": "podman"` in `~/.orca/config.json` (or `ORCA_RUNTIME=podman` for one command); Docker Desktop stays the default. orca talks to Podman through the `docker` command (`brew install docker`, the command alone), pointed at the Podman machine's own socket, never your default Docker context; `orca doctor` checks it's installed. [RUNTIMES.md](RUNTIMES.md) says what each runtime provides (isolation, live memory and CPU changes, ports below 1024, file sharing's open files, licence), with sources. What Podman can't do here, orca says when it matters: a forward URL on a port below 1024 (rootless), a project folder the Podman machine doesn't share, and before Podman 5.1, changing an existing container's memory and CPUs. An older Podman is a warning in `orca doctor`.
+- `orca status` names the runtime and its version.
 
 ## 2026-12-03
 

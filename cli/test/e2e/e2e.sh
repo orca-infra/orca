@@ -206,9 +206,10 @@ forwards() {
   demo_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' orca-demo | awk '{print $1}')
   [ -n "$demo_ip" ] || fail "demo should have an address on its network"
   if docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/"; then
-    # Podman 4.9 (Ubuntu 24.04's): web's network loses its isolation once its container has
-    # ended by itself and been started again (seen in CI; a podman restart brings it back).
-    # Known, and reported; Docker, and Podman 5 on, must keep projects apart.
+    # Known on Podman 4.9.3 with netavark 1.4.0 (Ubuntu 24.04's), older than orca supports:
+    # web's network lost its isolation once its container had ended by itself and been started
+    # again (a podman restart brought it back). No upstream issue or doc found for it
+    # (RUNTIMES.md). Kept, so a change is noticed; Docker, and Podman 5 on, must keep projects apart.
     if [ "${ORCA_RUNTIME:-}" = podman ] && [ "$(printf '%s\n5.0\n' "$v" | sort -V | head -1)" != 5.0 ]; then
       echo "   KNOWN on Podman $v: another project's container reached demo by address"
     else

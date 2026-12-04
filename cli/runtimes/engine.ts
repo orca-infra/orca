@@ -7,6 +7,7 @@ import type { Places } from "../context";
 import { features, HOME, WORKSPACE } from "../container-spec";
 import { attach, docker, dockerSaid, probe, type Docker, type DockerEngine, type Result } from "../docker";
 import type { LogEvent } from "../log";
+import type { OrcaError } from "../errors";
 import { label } from "../names";
 import type { RuntimeId } from "../shared/kinds";
 import { homeFiles } from "./home-files";
@@ -37,8 +38,8 @@ export type EngineFacts = {
   unsetEnv: boolean;
   /** What a project's network needs beyond Docker's defaults, so containers on different ones can't reach each other */
   networkOptions: string[];
-  /** Changes a container's memory and CPUs its own way, where the docker command's way doesn't work */
-  setResources?: (container: string, r: Resources) => Promise<void>;
+  /** Why it can't change an existing container's memory and CPUs so they last, if it can't; `ask` asks the docker command */
+  cantUpdate: (ask: (args: string[]) => Promise<Result>) => Promise<OrcaError | null>;
   /** Refuses, saying why, folders from the Mac it can't give a container */
   checkFolders: (folders: string[]) => Promise<void>;
 };
@@ -132,7 +133,11 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     start: async (c) => void (await must(["start", c])),
     stop: async (c) => void (await must(["stop", c])),
     remove: async (c, opts) => void (await must(["rm", ...(opts?.force ? ["-f"] : []), c])),
-    setResources: f.setResources ?? (async (c, r) => void (await must(["update", ...resourceArgs(r), c]))),
+    async setResources(c, r) {
+      const cant = await f.cantUpdate(ask);
+      if (cant) throw cant;
+      await must(["update", ...resourceArgs(r), c]);
+    },
 
     run: async (c, x) => ran(await ask(["exec", c, ...x.args])),
     runOrFail: (c, x) => must(["exec", c, ...x.args]),

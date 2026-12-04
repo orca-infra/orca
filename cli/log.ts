@@ -15,8 +15,6 @@ export type LogEvent =
   | { kind: "command"; command: string; ended: "ok" | "failed" }
   /** A docker call orca made that had to succeed, when it changed something or failed: its subcommand, the orca container or network it's for, how it ended and how long it took. Never what Docker said: its errors can repeat what runs in a container, or a port */
   | { kind: "docker"; sub: string; target: string | null; code: number; ms: number }
-  /** The same, for a podman call orca made where Podman's Docker-compatible API falls short (runtimes/podman.ts) */
-  | { kind: "podman"; sub: string; target: string | null; code: number; ms: number }
   /** A readiness check of a running container: whether Docker could run a command in it, and which of the folders it mounts weren't there */
   | { kind: "ready"; target: string; ran: boolean; missing: string[] }
   /** What a run of orca doctor's checks found: each check's state, the project it's about, and its number where it has one */
@@ -26,7 +24,6 @@ export type LogEvent =
 const LINES: { [K in LogEvent["kind"]]: (e: Extract<LogEvent, { kind: K }>) => string } = {
   command: (e) => `orca ${e.command} ${e.ended}`,
   docker: (e) => `docker ${e.sub}${e.target ? ` ${e.target}` : ""} exit ${e.code} ${e.ms}ms`,
-  podman: (e) => `podman ${e.sub}${e.target ? ` ${e.target}` : ""} exit ${e.code} ${e.ms}ms`,
   ready: (e) => `ready ${e.target}: ${!e.ran ? "docker couldn't run a command in it" : e.missing.length ? `missing ${e.missing.join(", ")}` : "ok"}`,
   health: (e) => `health ${e.checks.map((c) => `${c.check}${c.project ? `[${c.project}]` : ""}=${c.status.replace(" ", "-")}${c.observed === null ? "" : `(${c.observed})`}`).join(" ")}`,
 };

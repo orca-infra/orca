@@ -149,15 +149,20 @@ test("Docker Desktop's status says nothing of a runtime", async () => {
   expect(t.output()).not.toContain("Runtime:");
 });
 
-test("Podman changes a container's memory and CPUs with podman update (its Docker-compatible API has none), and says when that fails", async () => {
+test("Podman 5.1 and later change a container's memory and CPUs as Docker does; before 5.1 (no update in its API, and changes lost on restart) it's refused, saying why", async () => {
   const GB = 1024 ** 3;
-  const update = `update --memory=${12 * GB} --memory-swap=${24 * GB} --cpus=2 orca-app`;
-  const t = onPodman("linux", { ...LINUX_SOCKET, [update]: ok("orca-app") });
-  await t.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 });
-  expect(t.asked).toContain(`podman ${update}`);
-  expect(t.calls.some((c) => c[0] === "update")).toBe(false);
-  const failing = onPodman("linux", { ...LINUX_SOCKET, [update]: { code: 125, stdout: "", stderr: "Error: no such container" } });
-  await expect(failing.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 })).rejects.toMatchObject({ message: "podman update failed: Error: no such container" });
+  const recent = onPodman("linux", LINUX_SOCKET, { containers: [{ name: "orca-app", running: true }] });
+  await recent.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 });
+  expect(recent.calls).toContainEqual(["update", `--memory=${12 * GB}`, `--memory-swap=${24 * GB}`, "--cpus=2", "orca-app"]);
+
+  const old = onPodman("linux", LINUX_SOCKET);
+  const run = old.docker.run.bind(old.docker);
+  old.docker.run = async (args) => (args[0] === "version" ? { code: 0, stdout: "4.9.3\n", stderr: "" } : run(args));
+  await expect(old.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 })).rejects.toMatchObject({
+    message: "Podman 4.9.3 can't change an existing container's memory and CPUs so they last (Podman 5.1 can).",
+    fix: expect.stringContaining("orca start --fresh"),
+  });
+  expect(old.calls.some((c) => c[0] === "update")).toBe(false);
 });
 
 test("Podman: a terminal is passed COLORTERM only when it's set, as Podman's API refuses a name without a value", async () => {

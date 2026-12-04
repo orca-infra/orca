@@ -23,6 +23,7 @@ export const dockerDesktop = (d: Deps) =>
       openFiles: () => filesOpen(d),
       lowPorts: async () => true,
       unsetEnv: true,
+      cantUpdate: async () => null,
       // Docker keeps its networks apart already
       networkOptions: [],
       // Docker Desktop shares what its settings say, and says so itself when a folder isn't

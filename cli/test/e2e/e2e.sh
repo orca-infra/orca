@@ -98,22 +98,30 @@ terminals() {
     fail "a container started with up should keep running without terminals"
   fi
 
-  step "box settings change the running container at once, without restarting it"
-  started=$(docker inspect -f '{{.State.StartedAt}}' orca-demo)
-  "$ORCA" settings demo --memory 3g --cpus 2 | tee out.txt
-  grep -q "demo now has 3 GB of memory, 2 CPUs" out.txt || fail "settings should say what changed"
-  # What the running container is held to (its cgroup's limits), and what the runtime says it has
-  inside=$(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' ')
-  said=$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)
-  echo "   inside the container: $inside; the runtime says: $said"
-  if [ "${ORCA_RUNTIME:-}" = podman ]; then  # DIAGNOSTIC, temporary
-    echo "   podman inspect says: $(podman inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CpuQuota}} {{.HostConfig.CpuPeriod}}' orca-demo)"
-    docker stop orca-demo >/dev/null; docker start orca-demo >/dev/null
-    echo "   after a restart, inside: $(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' '); podman inspect: $(podman inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo); docker inspect: $(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)"
+  # Podman before 5.1 can't change a container's memory and CPUs so they last (its release
+  # notes): orca refuses, saying so. Docker, and Podman 5.1 on, change the running container.
+  live_update=true
+  if [ "${ORCA_RUNTIME:-}" = podman ]; then
+    v=$(docker version --format '{{.Server.Version}}')
+    [ "$(printf '%s\n5.1\n' "$v" | sort -V | head -1)" = 5.1 ] || live_update=false
   fi
-  [ "$inside" = "3221225472 200000 100000 " ] || fail "the running container should be held to the new memory and CPUs (got $inside)"
-  [ "$said" = "3221225472 2000000000" ] || fail "the runtime should say the container has the new memory and CPUs (got $said)"
-  [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
+  if [ "$live_update" = true ]; then
+    step "box settings change the running container at once, without restarting it"
+    started=$(docker inspect -f '{{.State.StartedAt}}' orca-demo)
+    "$ORCA" settings demo --memory 3g --cpus 2 | tee out.txt
+    grep -q "demo now has 3 GB of memory, 2 CPUs" out.txt || fail "settings should say what changed"
+    # What the running container is held to (its cgroup's limits), and what the runtime says it has
+    inside=$(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' ')
+    [ "$inside" = "3221225472 200000 100000 " ] || fail "the running container should be held to the new memory and CPUs (got $inside)"
+    [ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)" = "3221225472 2000000000" ] || fail "the container should have the new memory and CPUs"
+    [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
+  else
+    step "(Podman $v) changing box settings of an existing container is refused, saying why"
+    "$ORCA" settings demo --memory 3g --cpus 2 > out.txt 2>&1 && fail "settings should be refused on Podman $v"
+    cat out.txt
+    grep -q "can't change an existing container's memory and CPUs so they last" out.txt || fail "settings should say why it's refused"
+    "$ORCA" settings demo --memory default --cpus default >/dev/null 2>&1 || true
+  fi
   "$ORCA" settings demo | tee out.txt
   grep -q "CPUs (.*), using " out.txt || fail "settings should show what it uses"
 
@@ -127,7 +135,7 @@ terminals() {
   "$ORCA" status | tee out.txt
   grep -Eq "^demo +● running, kept up" out.txt || fail "status should show demo running and kept up"
   grep -q "Memory: orca's 1 running container uses" out.txt || fail "status should show orca's memory"
-  grep -Eq "(docker|podman) update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its runtime calls"
+  if [ "$live_update" = true ]; then grep -q "docker update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its docker calls"; fi
   grep -q "orca doctor ok" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have the commands"
   grep -q "health docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
 

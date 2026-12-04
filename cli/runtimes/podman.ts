@@ -4,7 +4,7 @@
 // folders it was made with (the user's home by default), and runs containers rootless, so they can't publish ports
 // below 1024. Each is said plainly here when it's what stands in the way.
 import { OrcaError } from "../errors";
-import { dockerEngine, resourceArgs, type Deps } from "./engine";
+import { dockerEngine, type Deps } from "./engine";
 
 const INSTALL = "Install Podman: https://podman.io/docs/installation, or go back to Docker Desktop: remove \"runtime\" from ~/.orca/config.json";
 
@@ -67,14 +67,17 @@ export function podman(d: Deps) {
       openFiles: async () => null,
       // Rootless (the default), it can't publish ports below 1024
       lowPorts: async () => (mac ? (await line(["machine", "inspect", "--format", "{{.Rootful}}"])) === "true" : (await line(["info", "--format", "{{.Host.Security.Rootless}}"])) === "false"),
-      // Its Docker-compatible API has no update (Podman 4.9 answers "Not Found"), so podman's own
-      // command changes a container's memory and CPUs, running or not
-      async setResources(container, r) {
-        const began = Date.now();
-        const said = await podmanSays(["update", ...resourceArgs(r), container]);
-        d.log({ kind: "podman", sub: "update", target: container, code: said.code, ms: Date.now() - began });
-        if (said.code === 127) throw new OrcaError("Podman isn't installed.", INSTALL);
-        if (said.code !== 0) throw new OrcaError(`podman update failed: ${said.stderr.trim() || said.stdout.trim() || `exit ${said.code}`}`, undefined, { stuck: true });
+      // Before 5.1, Podman's Docker-compatible API has no update, and podman update's changes are
+      // lost when the container restarts (its release notes; 4.9 seen in CI): so orca doesn't
+      // change them in place, and says so
+      async cantUpdate(ask) {
+        const version = (await ask(["version", "--format", "{{.Server.Version}}"])).stdout.trim();
+        const [major, minor] = version.split(".").map(Number);
+        if (!(major < 5 || (major === 5 && minor < 1))) return null;
+        return new OrcaError(
+          `Podman ${version} can't change an existing container's memory and CPUs so they last (Podman 5.1 can).`,
+          "Update Podman, or remake the container with them (keeps the folder and the home): orca stop <project>, then orca start --fresh in its folder",
+        );
       },
       // Its API refuses a variable passed by name that isn't set ("badly formed, must be key=value")
       unsetEnv: false,

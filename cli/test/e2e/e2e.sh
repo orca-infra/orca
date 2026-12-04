@@ -106,6 +106,11 @@ terminals() {
   inside=$(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' ')
   said=$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)
   echo "   inside the container: $inside; the runtime says: $said"
+  if [ "${ORCA_RUNTIME:-}" = podman ]; then  # DIAGNOSTIC, temporary
+    echo "   podman inspect says: $(podman inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CpuQuota}} {{.HostConfig.CpuPeriod}}' orca-demo)"
+    docker stop orca-demo >/dev/null; docker start orca-demo >/dev/null
+    echo "   after a restart, inside: $(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' '); podman inspect: $(podman inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo); docker inspect: $(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)"
+  fi
   [ "$inside" = "3221225472 200000 100000 " ] || fail "the running container should be held to the new memory and CPUs (got $inside)"
   [ "$said" = "3221225472 2000000000" ] || fail "the runtime should say the container has the new memory and CPUs (got $said)"
   [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"

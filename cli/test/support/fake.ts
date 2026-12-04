@@ -61,6 +61,10 @@ export type FakeState = {
   taken?: number[];
   /** Mac ports Docker can't publish although nothing on the Mac shows as listening (say, taken on another address) */
   unpublishable?: number[];
+  /** The engine's version (docker version, docker info); 27.0.0 unless set */
+  version?: string;
+  /** What runs the engine, as docker version names it (e.g. "Docker Desktop 4.36.0 (175267)"); none unless set */
+  platform?: string;
   /** What Docker has in all (docker info); 16 GB and 10 CPUs unless set */
   total?: { memory: number; cpus: number };
   /**
@@ -138,7 +142,7 @@ export function fakeDocker(state: FakeState) {
     if (state.failing?.some((f) => args.join(" ").startsWith(f))) return fail(`fake docker: ${args.slice(0, 2).join(" ")} failed`);
     calls.push(args);
     const [cmd, ...rest] = args;
-    if (cmd === "version") return ok("27.0.0");
+    if (cmd === "version") return ok(rest.includes("{{.Server.Platform.Name}}") ? (state.platform ?? "") : (state.version ?? "27.0.0"));
     if (cmd === "ps") return ok(state.containers.map((c) => c.name).join("\n"));
     if (cmd === "inspect") {
       const found = rest.filter((n) => !n.startsWith("-")).map(find).filter((c) => c !== undefined);
@@ -184,7 +188,7 @@ export function fakeDocker(state: FakeState) {
     }
     if (cmd === "info") {
       const t = state.total ?? { memory: 16 * 1024 ** 3, cpus: 10 };
-      if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
+      if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: state.version ?? "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
       return ok(`${t.memory} ${t.cpus}\n`);
     }
     // Every running container, by name

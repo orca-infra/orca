@@ -24,8 +24,8 @@ export type Facts = {
   engine: () => Promise<Engine>;
   /** Commands the runtime needs that aren't installed */
   missingCommands: () => Promise<string[]>;
-  /** Whether a version of the runtime is supported, and if not, what isn't known to hold there */
-  support: Boxes["support"];
+  /** What the runtime's version doesn't give that orca relies on */
+  limits: Boxes["limits"];
   /** The state of what holds the engine (Docker Desktop, a Podman machine), as it says it; null where there's none, or it doesn't say */
   holder: () => Promise<HolderState>;
   /** Memory each running container uses now, in bytes */
@@ -47,7 +47,7 @@ export function facts(ctx: Runtime & Places & Mac, opts: { openFiles: boolean })
     runtime: ctx.boxes.runtime,
     engine: once(() => ctx.boxes.engineFacts()),
     missingCommands: once(() => ctx.boxes.missingCommands()),
-    support: (v) => ctx.boxes.support(v),
+    limits: once(() => ctx.boxes.limits()),
     holder: once(() => ctx.boxes.holder()),
     memory: once(async () => (await ctx.boxes.memoryUse()).map((m) => ({ container: m.container, used: bytes(m.used) }))),
     openFiles: once(async () => (opts.openFiles ? ctx.boxes.openFiles() : null)),

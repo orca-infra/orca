@@ -15,11 +15,14 @@ import { keepRunning, start } from "../../commands/start";
 import { status } from "../../commands/status";
 import { stop } from "../../commands/stop";
 import { world } from "../support/world";
+import type { FakeState } from "../support/fake";
+import type { Result } from "../../docker";
+import { openRuntime } from "../../runtimes";
 
 const NOW = Date.UTC(2026, 10, 1);
 
 /** The same projects every time: running with terminals and forwards, stopped, from before terminals, kept up, without a container */
-function projects() {
+function projects(state: Partial<FakeState> = {}) {
   const t = world(
     [
       { name: "app", container: "running", terminals: [["1", "claude", "Fix login", true], ["2", "bash"]], forwards: [3000, "3001 https://dev.app.test:8443"], sessions: [{ id: "11111111-2222-3333-4444-555555555555", title: "Fix login", updated: NOW }] },
@@ -28,7 +31,7 @@ function projects() {
       { name: "kept", container: "running", terminals: [] },
       { name: "bare", container: "none" },
     ],
-    { networks: [{ name: "orca-net-app", subnet: "172.20.0.0/16", labels: { "orca.network": "app" } }] },
+    { networks: [{ name: "orca-net-app", subnet: "172.20.0.0/16", labels: { "orca.network": "app" } }], ...state },
   );
   t.state.containers.find((c) => c.name === "orca-kept")!.up = true;
   t.state.containers.find((c) => c.name === "orca-app")!.networks = ["orca-net-app"];
@@ -108,10 +111,24 @@ const PATHS: Record<string, (t: World) => Promise<unknown>> = {
   "dashboard: delete": (t) => t.call("POST", "/api/projects/web/delete", { confirm: "web", home: false }),
 };
 
-test("each command path makes exactly the runtime calls it made before", async () => {
+/** The same projects, run by Podman (6.0 on Linux): the docker command pointed at its socket, and podman's own commands, both recorded in order */
+function onPodman() {
+  const t = projects({ version: "6.0.0" });
+  const host = async (argv: string[]): Promise<Result> => {
+    t.sequence.push(`host ${argv.join(" ")}`);
+    if (argv.join(" ") === "podman info --format {{.Host.RemoteSocket.Path}}") return { code: 0, stdout: "/run/user/1000/podman/podman.sock\n", stderr: "" };
+    if (argv[0] === "podman" && argv[1] === "update") return { code: 0, stdout: "", stderr: "" };
+    return { code: 1, stdout: "", stderr: "" };
+  };
+  t.ctx.boxes = openRuntime("podman", { cli: t.docker, host, log: t.ctx.log, places: t.ctx, platform: "linux" });
+  return t;
+}
+
+for (const [runtime, make] of [["", projects], [", on Podman", onPodman]] as const)
+test(`each command path makes exactly the runtime calls it made before${runtime}`, async () => {
   const made: Record<string, string[]> = {};
   for (const [name, path] of Object.entries(PATHS)) {
-    const t = projects();
+    const t = make();
     let ended: string;
     try {
       ended = `ended: ${JSON.stringify(await path(t))}`;

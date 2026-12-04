@@ -5,11 +5,33 @@
 // below 1024. Each is said plainly here when it's what stands in the way.
 import { OrcaError } from "../errors";
 import { dockerEngine, resourceArgs, type Deps } from "./engine";
+import type { RuntimeLimit } from "../shared/kinds";
+import { older } from "./versions";
+
+/** The oldest Podman orca supports, and from which version each thing orca relies on holds (RUNTIMES.md) */
+const MINIMUM = "5.0";
+const FROM: Record<Exclude<RuntimeLimit, "holder-state">, string> = {
+  // Seen lost on 4.9.3 after a restart (no upstream issue); held on 5.7 in CI
+  "networks-apart": "5.0",
+  // podman update's changes persist across restarts (release notes, 5.1.0)
+  "live-resources": "5.1",
+  // isolate=strict, which also walls off Podman's own default network (podman-network-create; Netavark 2, Podman 6)
+  "default-network-apart": "6.0",
+};
 
 const INSTALL = "Install Podman: https://podman.io/docs/installation, or go back to Docker Desktop: remove \"runtime\" from ~/.orca/config.json";
 
 export function podman(d: Deps) {
   const mac = d.platform === "darwin";
+  // The engine's version, as its API says it: asked once it answers
+  let version: string | undefined;
+  const engineVersion = async (ask: (args: string[]) => Promise<{ code: number; stdout: string }>) => {
+    if (version === undefined) {
+      const r = await ask(["version", "--format", "{{.Server.Version}}"]);
+      if (r.code === 0 && r.stdout.trim()) version = r.stdout.trim();
+    }
+    return version ?? null;
+  };
   const podmanSays = (args: string[]) => d.host(["podman", ...args]);
   /** One line of what podman printed, or null when it failed or printed nothing */
   const line = async (args: string[]) => {
@@ -34,9 +56,12 @@ export function podman(d: Deps) {
       name: "Podman",
       // orca talks to Podman through the docker command
       missingCommands: async () => ((await d.cli.run(["--version"])).code === 127 ? ["docker"] : []),
-      // 5.0 and later (CI runs 5.7); on 4.9, a project's network was seen to lose its isolation
-      // after a restart, and memory and CPUs can't be changed so they last before 5.1 (RUNTIMES.md)
-      support: (version) => (older(version, "5.0") ? { minimum: "5.0", notHeld: ["networks-apart", "live-resources"] } : null),
+      async limits(ask) {
+        const version = await engineVersion(ask);
+        if (!version) return null;
+        const notHeld = (Object.keys(FROM) as (keyof typeof FROM)[]).filter((l) => older(version, FROM[l])).map((limit) => ({ limit, from: FROM[limit] }));
+        return notHeld.length ? { version, minimum: MINIMUM, supported: !older(version, MINIMUM), notHeld } : null;
+      },
       engine: "Podman",
       command: "podman",
       cli: {
@@ -77,8 +102,8 @@ export function podman(d: Deps) {
       // lost when the container restarts (its release notes; 4.9 seen in CI): so orca doesn't
       // change them in place, and says so
       async cantUpdate(ask) {
-        const version = (await ask(["version", "--format", "{{.Server.Version}}"])).stdout.trim();
-        if (!older(version, "5.1")) return null;
+        const version = (await engineVersion(ask)) ?? "";
+        if (!older(version, FROM["live-resources"])) return null;
         return new OrcaError(
           `Podman ${version} can't change an existing container's memory and CPUs so they last (Podman 5.1 can).`,
           "Update Podman, or remake the container with them (keeps the folder and the home): orca stop <project>, then orca start --fresh in its folder",
@@ -95,8 +120,13 @@ export function podman(d: Deps) {
       },
       // Its API refuses a variable passed by name that isn't set ("badly formed, must be key=value")
       unsetEnv: false,
-      // Podman's networks reach each other unless each is made isolated (podman network create's isolate option)
-      networkOptions: ["--opt", "isolate=true"],
+      // Podman's networks reach each other unless made isolated (podman network create's isolate
+      // option): strict, which also walls off Podman's own default network, from 6.0; before it,
+      // true, which keeps apart only networks that are isolated too
+      networkOptions: async (ask) => {
+        const version = await engineVersion(ask);
+        return ["--opt", `isolate=${version && !older(version, FROM["default-network-apart"]) ? "strict" : "true"}`];
+      },
       // A Podman machine shares the folders it was made with: the user's home unless others were given
       async checkFolders(folders) {
         if (!mac) return;
@@ -111,11 +141,4 @@ export function podman(d: Deps) {
     },
     d,
   );
-}
-
-/** Whether a version (e.g. 4.9.3) is older than another (5.1) */
-export function older(version: string, than: string): boolean {
-  const [a, b] = [version, than].map((v) => v.split(/[.-]/).map((n) => Number.parseInt(n, 10) || 0));
-  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
-  return false;
 }

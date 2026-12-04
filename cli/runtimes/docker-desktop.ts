@@ -4,6 +4,9 @@
 import type { OpenFiles } from "../boxes";
 import { OrcaError } from "../errors";
 import { dockerEngine, type Deps } from "./engine";
+import { older } from "./versions";
+
+const MINIMUM = "4.37";
 
 export const dockerDesktop = (d: Deps) =>
   dockerEngine(
@@ -12,8 +15,14 @@ export const dockerDesktop = (d: Deps) =>
       name: "Docker Desktop",
       // A missing docker command is Docker Desktop not installed, which the engine's check says
       missingCommands: async () => [],
-      // No minimum set yet: CI runs Docker Engine on GitHub's Ubuntu runner (RUNTIMES.md)
-      support: () => null,
+      // 4.37 and later: the first with docker desktop status, which orca doctor reads (RUNTIMES.md).
+      // Docker Engine without Docker Desktop (Linux, CI) has no version of it to judge
+      async limits(ask) {
+        const platform = (await ask(["version", "--format", "{{.Server.Platform.Name}}"])).stdout;
+        const version = /Docker Desktop (\d+\.\d+\.\d+)/.exec(platform)?.[1];
+        if (!version || !older(version, MINIMUM)) return null;
+        return { version, minimum: MINIMUM, supported: false, notHeld: [{ limit: "holder-state", from: MINIMUM }] };
+      },
       engine: "Docker",
       command: "docker",
       cli: d.cli,
@@ -30,7 +39,7 @@ export const dockerDesktop = (d: Deps) =>
       unsetEnv: true,
       cantUpdate: async () => null,
       // Docker keeps its networks apart already
-      networkOptions: [],
+      networkOptions: async () => [],
       // Docker Desktop shares what its settings say, and says so itself when a folder isn't
       checkFolders: async () => {},
     },

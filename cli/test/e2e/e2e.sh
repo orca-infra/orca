@@ -31,6 +31,7 @@ clean() {
   docker ps -aq --filter label=orca.project | xargs -r docker rm -f >/dev/null
   docker ps -aq --filter label=orca.proxy | xargs -r docker rm -f >/dev/null
   docker network ls -q --filter label=orca.network | xargs -r docker network rm >/dev/null
+  docker rm -f orca-e2e-outside >/dev/null 2>&1 || true
   docker volume rm -f orca-proxy-data >/dev/null
 }
 
@@ -216,6 +217,22 @@ forwards() {
       fail "projects should not reach each other's containers, even by address"
     fi
   fi
+
+  step "a box can't reach a container on the runtime's own default network (one run outside orca)"
+  default_net=$([ "${ORCA_RUNTIME:-}" = podman ] && echo podman || echo bridge)
+  docker run -d --name orca-e2e-outside --network "$default_net" orca:latest python3 -m http.server 3000 >/dev/null
+  outside_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orca-e2e-outside)
+  for _ in $(seq 20); do docker exec orca-e2e-outside curl -fs -o /dev/null http://127.0.0.1:3000/ && break; sleep 0.5; done
+  if docker exec orca-web curl -s -m 3 -o /dev/null "http://$outside_ip:3000/"; then
+    # Podman before 6.0: orca's networks are isolate=true, which by its docs blocks only traffic
+    # between networks that are isolated too (podman-network-create; strict from Netavark 2)
+    if [ "${ORCA_RUNTIME:-}" = podman ] && [ "$(printf '%s\n6.0\n' "$v" | sort -V | head -1)" != 6.0 ]; then
+      echo "   KNOWN on Podman $v (isolate=true, as documented): a box reached a container on Podman's default network"
+    else
+      fail "a box should not reach a container on the runtime's default network"
+    fi
+  fi
+  docker rm -f orca-e2e-outside >/dev/null
 
   step "a URL is served too, over HTTPS from orca's certificate authority, with paths passed through"
   "$ORCA" forward 3000 --url https://dev.orca-e2e.test:8443/auth/callback --project demo | tee out.txt

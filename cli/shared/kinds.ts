@@ -72,10 +72,13 @@ export type Warning =
 export type RuntimeId = "docker-desktop" | "podman";
 
 /** What orca relies on a runtime for, that an older version of it isn't known to give */
-export type RuntimeLimit = "networks-apart" | "live-resources";
+export type RuntimeLimit = "networks-apart" | "live-resources" | "default-network-apart" | "holder-state";
+
+/** What a runtime's version doesn't give that orca relies on, each with the version that does (oldest first); and whether the version is one orca supports at all */
+export type RuntimeLimits = { version: string; minimum: string; supported: boolean; notHeld: { limit: RuntimeLimit; from: string }[] };
 
 /** orca doctor's checks, by their names in `orca doctor --json` (the draft's "component:measurement"), lowest layer first */
-export type CheckName = "docker-desktop:status" | "podman:machine" | "podman:docker-command" | "docker:engine" | "podman:version" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "memory:oom-killed" | "proxy:running";
+export type CheckName = "docker-desktop:status" | "podman:machine" | "podman:docker-command" | "docker:engine" | "runtime:version" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "memory:oom-killed" | "proxy:running";
 
 /** What a container lacks for a terminal: the runtime couldn't run a command in it (what it said), or folders orca mounts aren't there (where they are on the Mac) */
 export type Unready = { ran: false; said: string } | { ran: true; missing: { target: string; source: string }[] };
@@ -94,8 +97,8 @@ export type Finding =
   /** A command the runtime needs (orca talks to Podman through docker), there or not */
   | { kind: "command-missing"; command: string; runtime: RuntimeId }
   | { kind: "command-present"; command: string }
-  /** The runtime's version is older than orca supports: what orca relies on that isn't known to hold there */
-  | { kind: "runtime-unsupported"; runtime: RuntimeId; version: string; minimum: string; notHeld: RuntimeLimit[] }
+  /** What orca relies on that the runtime's version doesn't give (and whether orca supports that version at all) */
+  | ({ kind: "runtime-limits"; runtime: RuntimeId } & RuntimeLimits)
   | { kind: "engine"; runtime: RuntimeId; version: string | null; memory: number | null; cpus: number | null }
   | { kind: "open-files-uncounted"; reason: string; free: string }
   /** How many files file sharing (process) has open, of macOS's maximum per process */

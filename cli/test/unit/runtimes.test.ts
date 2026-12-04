@@ -83,8 +83,10 @@ test("Podman makes the same containers as Docker Desktop, with the same commands
   const podman = onPodman("linux", LINUX_SOCKET);
   for (const t of [docker, podman]) await keepRunning(t.ctx, project(t));
   const strip = (t: { calls: string[][]; home: string }) => t.calls.map((c) => c.join(" ").replaceAll(t.home, "~"));
-  expect(strip(podman)).toEqual(strip(docker).map((c) => c.replace("network create --label orca.network=app", "network create --label orca.network=app --opt isolate=true")));
-  expect(strip(podman)).toContain("network create --label orca.network=app --opt isolate=true orca-net-app");
+  // Podman asks its version, for how to isolate its networks (27.0.0 here: strict)
+  const own = strip(podman).filter((c) => c !== "version --format {{.Server.Version}}");
+  expect(own).toEqual(strip(docker).map((c) => c.replace("network create --label orca.network=app", "network create --label orca.network=app --opt isolate=strict")));
+  expect(own).toContain("network create --label orca.network=app --opt isolate=strict orca-net-app");
 });
 
 test("Podman not installed, the docker command not installed, the machine stopped: each said, with what to do", async () => {
@@ -151,22 +153,39 @@ test("on Podman, orca doctor checks the docker command is installed, and says ho
   expect(lines[4]).toBe("- Docker: not checked, as docker command isn't working");
 });
 
-test("a Podman older than orca supports is a warning naming what orca doesn't rely on it for, not a refusal", async () => {
-  const t = onPodman("linux", LINUX_SOCKET);
-  const run = t.docker.run.bind(t.docker);
-  t.docker.run = async (args) => (args[0] === "info" ? { code: 0, stdout: JSON.stringify({ ServerVersion: "4.9.3", MemTotal: 8 * 1024 ** 3, NCPU: 4 }), stderr: "" } : run(args));
-  const results = await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true });
-  expect(results.find((r) => r.check === "podman:version")).toMatchObject({ status: "warn", finding: { kind: "runtime-unsupported", version: "4.9.3", minimum: "5.0", notHeld: ["networks-apart", "live-resources"] } });
-  expect(checkLines(results).join("\n")).toContain("! Podman\n    4.9.3 is older than orca supports (5.0), so orca doesn't rely on it for projects' networks kept apart, or changing a container's memory and CPUs so the change lasts\n    Update Podman to 5.0 or later");
-  expect(t.ctx.boxes.support("5.0.0")).toBeNull();
-  expect(t.ctx.boxes.support("5.7.0")).toBeNull();
+test("a runtime's version that doesn't give what orca relies on is a doctor warning naming each, with the version that does: never a refusal", async () => {
+  const doctorOn = async (t: ReturnType<typeof fakeContext>) => {
+    const results = await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true });
+    return { found: results.find((r) => r.check === "runtime:version"), lines: checkLines(results).join("\n") };
+  };
+  const old = await doctorOn(onPodman("linux", LINUX_SOCKET, { version: "4.9.3" }));
+  expect(old.found).toMatchObject({ status: "warn", finding: { kind: "runtime-limits", version: "4.9.3", minimum: "5.0", supported: false } });
+  expect(old.lines).toContain(
+    "! Podman\n    4.9.3 is older than orca supports (5.0); and doesn't give projects' networks kept apart (from 5.0), or changing a container's memory and CPUs so the change lasts (from 5.1), or boxes kept off containers on its own default network (from 6.0)\n    Update Podman to 6.0 or later",
+  );
+  const five = await doctorOn(onPodman("linux", LINUX_SOCKET, { version: "5.7.0" }));
+  expect(five.found).toMatchObject({ status: "warn", finding: { supported: true, notHeld: [{ limit: "default-network-apart", from: "6.0" }] } });
+  expect((await doctorOn(onPodman("linux", LINUX_SOCKET, { version: "6.2.1" }))).found).toBeUndefined();
+
+  const desktop = await doctorOn(fakeContext({ platform: "Docker Desktop 4.36.0 (175267)" }));
+  expect(desktop.lines).toContain("! Docker Desktop\n    4.36.0 is older than orca supports (4.37); and doesn't give its own state in orca doctor (from 4.37)\n    Update Docker Desktop to 4.37 or later");
+  expect((await doctorOn(fakeContext({ platform: "Docker Desktop 4.52.0 (200000)" }))).found).toBeUndefined();
+  // Docker Engine alone (Linux) has no Docker Desktop version to judge
+  expect((await doctorOn(fakeContext({ platform: "Docker Engine - Community" }))).found).toBeUndefined();
+});
+
+test("Podman's project networks are made isolate=strict from 6.0, which walls off its own default network too; before, isolate=true", async () => {
+  for (const [version, isolate] of [["6.0.0", "strict"], ["5.7.0", "true"]]) {
+    const t = onPodman("linux", LINUX_SOCKET, { version });
+    await t.ctx.boxes.makeNetwork("orca-net-app", "orca.network=app");
+    expect(t.calls).toContainEqual(["network", "create", "--label", "orca.network=app", "--opt", `isolate=${isolate}`, "orca-net-app"]);
+  }
 });
 
 test("orca status names the runtime and its version: Docker Desktop by default", async () => {
   const t = fakeContext();
   await status(t.ctx);
   expect(t.output()).toContain("Runtime: Docker Desktop (Docker 27.0.0)");
-  expect(t.ctx.boxes.support("20.10.0")).toBeNull();
 });
 
 test("Podman 5.1 and later change a container's memory and CPUs with podman update; before 5.1 (no update in its API, and changes lost on restart) it's refused, saying why", async () => {

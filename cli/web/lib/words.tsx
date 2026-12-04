@@ -119,7 +119,7 @@ export const CHECKS: Record<CheckName, string> = {
   "podman:machine": "Podman machine",
   "podman:docker-command": "The docker command",
   "docker:engine": "Docker",
-  "podman:version": "Podman's version",
+  "runtime:version": "The runtime's version",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
@@ -158,9 +158,12 @@ const RUNTIMES: Record<RuntimeId, { engine: string; command: string; name: strin
   },
 };
 const restart = RUNTIMES["docker-desktop"].restart;
+const TITLES: Record<RuntimeId, string> = { "docker-desktop": "Docker Desktop", podman: "Podman" };
 const LIMITS: Record<RuntimeLimit, string> = {
   "networks-apart": "keeping projects' networks apart",
   "live-resources": "changing a container's memory and CPUs so the change lasts",
+  "default-network-apart": "keeping boxes off containers on its own default network",
+  "holder-state": "showing its own state here",
 };
 const freeFiles = (free: string) => (
   <>
@@ -184,10 +187,10 @@ export const FINDINGS: Wording<Finding, Said & { about?: string }> = {
     ),
   }),
   "command-present": () => ({ text: "installed" }),
-  "runtime-unsupported": ({ runtime, version, minimum, notHeld }) => ({
-    about: RUNTIMES[runtime].engine,
-    text: `version ${version} is older than orca supports (${minimum}), so orca doesn't rely on it for ${notHeld.map((l) => LIMITS[l]).join(", or ")}`,
-    fix: `Update ${RUNTIMES[runtime].engine} to ${minimum} or later.`,
+  "runtime-limits": ({ runtime, version, minimum, supported, notHeld }) => ({
+    about: TITLES[runtime],
+    text: `version ${version}${supported ? "" : ` is older than orca supports (${minimum}), and`} doesn't give ${notHeld.map((n) => `${LIMITS[n.limit]} (from ${n.from})`).join(", or ")}`,
+    fix: `Update ${TITLES[runtime]} to ${notHeld[notHeld.length - 1].from} or later.`,
   }),
   "engine-down": ({ runtime }) => ({ about: RUNTIMES[runtime].engine, text: "it isn't answering", fix: RUNTIMES[runtime].restart }),
   engine: ({ runtime, version, memory: m, cpus }) => ({ about: RUNTIMES[runtime].engine, text: `${version ? `version ${version}` : "answering"}${m ? `, with ${memory(m)} and ${cpus} CPUs in all` : ""}` }),

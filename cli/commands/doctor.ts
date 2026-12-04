@@ -98,14 +98,13 @@ export const CHECKS: Check[] = [
     },
   },
   {
-    // A version older than orca supports: what orca relies on that isn't known to hold there
-    name: "podman:version",
+    // What the runtime's version doesn't give that orca relies on: a warning, never a refusal
+    name: "runtime:version",
     cost: "light",
     needs: ["docker:engine"],
     run: async (f) => {
-      const { version } = await f.engine();
-      const unsupported = version ? f.support(version) : null;
-      return unsupported && version ? [{ status: "warn", finding: { kind: "runtime-unsupported", runtime: f.runtime, version, ...unsupported } }] : [];
+      const limits = await f.limits();
+      return limits ? [{ status: "warn", finding: { kind: "runtime-limits", runtime: f.runtime, ...limits } }] : [];
     },
   },
   {

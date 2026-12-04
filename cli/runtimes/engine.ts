@@ -27,7 +27,8 @@ export type EngineFacts = {
   runtime: RuntimeId;
   name: string;
   missingCommands: BoxesOf["missingCommands"];
-  support: BoxesOf["support"];
+  /** `ask` asks the docker command */
+  limits: (ask: (args: string[]) => Promise<Result>) => ReturnType<BoxesOf["limits"]>;
   engine: string;
   command: string;
   /** The docker command, pointed at this engine */
@@ -41,7 +42,7 @@ export type EngineFacts = {
   /** Whether it takes a variable passed by name (-e NAME) that isn't set here; if not, only one that is set is passed */
   unsetEnv: boolean;
   /** What a project's network needs beyond Docker's defaults, so containers on different ones can't reach each other */
-  networkOptions: string[];
+  networkOptions: (ask: (args: string[]) => Promise<Result>) => Promise<string[]>;
   /** Why it can't change an existing container's memory and CPUs so they last, if it can't; `ask` asks the docker command */
   cantUpdate: (ask: (args: string[]) => Promise<Result>) => Promise<OrcaError | null>;
   /** Changes them its own way, where the docker command's way doesn't do it all */
@@ -124,7 +125,7 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     name: f.name,
     engine: f.engine,
     missingCommands: f.missingCommands,
-    support: f.support,
+    limits: () => f.limits(ask),
     command: f.command,
 
     async list() {
@@ -208,7 +209,7 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     },
 
     hasNetwork: async (n) => (await ask(["network", "inspect", n])).code === 0,
-    makeNetwork: async (n, l) => void (await must(["network", "create", "--label", l, ...f.networkOptions, n])),
+    makeNetwork: async (n, l) => void (await must(["network", "create", "--label", l, ...(await f.networkOptions(ask)), n])),
     removeNetwork: async (n) => void (await must(["network", "rm", n])),
     async networks(key) {
       const names = (await must(["network", "ls", "--filter", `label=${key}`, "--format", "{{.Name}}"])).split("\n").filter(Boolean);

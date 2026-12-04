@@ -19,7 +19,7 @@ function given(g: Given = {}): Facts {
   return {
     runtime: "docker-desktop",
     missingCommands: async () => [],
-    support: () => null,
+    limits: async () => null,
     engine: async () => (g.answers === false ? { answers: false, version: null, memory: null, cpus: null } : { answers: true, version: "27.0.0", memory: 16 * 1024 ** 3, cpus: 10 }),
     holder: async () => (g.desktop === null ? null : { runtime: "docker-desktop", state: g.desktop ?? "running" }),
     memory: async () => [{ container: "orca-a", used: 1024 ** 3 }],

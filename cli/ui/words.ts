@@ -52,6 +52,8 @@ export const RUNTIME_WORDS: Record<RuntimeId, { name: string; engine: string; co
 export const LIMIT_WORDS: Record<RuntimeLimit, string> = {
   "networks-apart": "projects' networks kept apart",
   "live-resources": "changing a container's memory and CPUs so the change lasts",
+  "default-network-apart": "boxes kept off containers on its own default network",
+  "holder-state": "its own state in orca doctor",
 };
 const freeFiles = (free: string | null, runtime: RuntimeId = "docker-desktop") => (free ? `Free file sharing's open files: ${free}. If that doesn't help: ${RUNTIME_WORDS[runtime].restart}` : RUNTIME_WORDS[runtime].restart);
 
@@ -128,7 +130,7 @@ export const CHECK_LABELS: Record<CheckName, string> = {
   "podman:machine": "Podman machine",
   "podman:docker-command": "docker command",
   "docker:engine": "Docker",
-  "podman:version": "Podman version",
+  "runtime:version": "Runtime version",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
@@ -151,10 +153,10 @@ export const FINDINGS: Wording<Finding, Message & { about?: string }> = {
   machine: ({ state }) => (state === "running" ? { text: state } : { text: `it says it's ${state}`, fix: "Start it: podman machine start" }),
   "command-missing": ({ command, runtime }) => ({ text: `it isn't installed, and orca talks to ${RUNTIME_WORDS[runtime].engine} through it`, fix: `Install the command alone: brew install ${command}` }),
   "command-present": () => ({ text: "installed" }),
-  "runtime-unsupported": ({ runtime, version, minimum, notHeld }) => ({
-    about: RUNTIME_WORDS[runtime].engine,
-    text: `${version} is older than orca supports (${minimum}), so orca doesn't rely on it for ${notHeld.map((l) => LIMIT_WORDS[l]).join(", or ")}`,
-    fix: `Update ${RUNTIME_WORDS[runtime].engine} to ${minimum} or later`,
+  "runtime-limits": ({ runtime, version, minimum, supported, notHeld }) => ({
+    about: RUNTIME_WORDS[runtime].name,
+    text: `${version}${supported ? "" : ` is older than orca supports (${minimum}); and`} doesn't give ${notHeld.map((n) => `${LIMIT_WORDS[n.limit]} (from ${n.from})`).join(", or ")}`,
+    fix: `Update ${RUNTIME_WORDS[runtime].name} to ${notHeld[notHeld.length - 1].from} or later`,
   }),
   "engine-down": ({ runtime }) => ({ about: RUNTIME_WORDS[runtime].engine, text: "it isn't answering", fix: RUNTIME_WORDS[runtime].restart }),
   engine: ({ runtime, version, memory, cpus }) => ({ about: RUNTIME_WORDS[runtime].engine, text: `${version ?? "answering"}${memory ? `, ${formatMemory(memory)}, ${cpus} CPUs` : ""}` }),

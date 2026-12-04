@@ -4,7 +4,7 @@
 // Only what orca uses today is here.
 import type { Resources } from "./box-settings";
 import type { InContainer } from "./in-container";
-import type { RuntimeId, RuntimeLimit } from "./shared/kinds";
+import type { RuntimeId, RuntimeLimits } from "./shared/kinds";
 
 /** A box's container, as orca sees it */
 export type Container = {
@@ -112,8 +112,8 @@ export interface Boxes {
   openFiles(): Promise<OpenFiles | null>;
   /** Commands it needs on the Mac that aren't installed */
   missingCommands(): Promise<string[]>;
-  /** For a version of its engine older than orca supports: the oldest it supports, and what orca relies on that isn't known to hold there; null when supported */
-  support(version: string): { minimum: string; notHeld: RuntimeLimit[] } | null;
+  /** What its version doesn't give that orca relies on (RUNTIMES.md), and whether orca supports that version; null when there's nothing to say, or no version to judge */
+  limits(): Promise<RuntimeLimits | null>;
   /** Whether it can publish a port below 1024 on the Mac */
   lowPorts(): Promise<boolean>;
 

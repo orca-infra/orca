@@ -48,7 +48,7 @@ test("with color, a warning's ! is yellow and a fix cyan; without, both are plai
 test("with color, the doctor's marks go by status, not checked is dim and fixes cyan; without, no escape codes", () => {
   const o: Result[] = [
     { check: "proxy:running", status: "pass", finding: { kind: "proxy-running" } },
-    { check: "docker:engine", status: "fail", finding: { kind: "proxy-down", proxy: "orca-proxy" } },
+    { check: "docker:engine", status: "fail", finding: { kind: "proxy-down", proxy: "orca-proxy", runtime: "docker-desktop" } },
     { check: "container:ready", status: "not checked", finding: { kind: "not-checked", below: "docker:engine" } },
   ];
   const on = lines(o, true);

@@ -243,7 +243,7 @@ test("health: the light checks for every project, never a command in a container
   const health = await t.call("GET", "/api/health");
   expect(execs()).toBe(0);
   expect(health.body.checks.map((c: { check: string }) => c.check)).not.toContain("container:ready");
-  expect(health.body.checks).toContainEqual({ check: "memory:oom-killed", status: "warn", finding: { kind: "oom-killed", project: "app", running: true } });
+  expect(health.body.checks).toContainEqual({ check: "memory:oom-killed", status: "warn", finding: { kind: "oom-killed", project: "app", running: true, runtime: "docker-desktop" } });
   const page = await t.call("GET", "/api/projects/app/health");
   expect(execs()).toBeGreaterThan(0);
   expect(page.body.checks).toContainEqual(expect.objectContaining({ check: "container:ready", status: "fail" }));
@@ -265,7 +265,7 @@ test("doctor gives each check with its fix; a failure of orca's machinery comes 
   const doctor = await t.call("GET", "/api/doctor");
   expect(doctor.body.status).toBe("fail");
   // What each check found, as data: each side words it
-  expect(doctor.body.checks).toContainEqual({ check: "container:ready", status: "fail", finding: { kind: "container-unready", project: "app", problem: { ran: true, missing: [{ target: "/workspace", source: expect.any(String) }] } } });
+  expect(doctor.body.checks).toContainEqual({ check: "container:ready", status: "fail", finding: { kind: "container-unready", project: "app", problem: { ran: true, missing: [{ target: "/workspace", source: expect.any(String) }] }, runtime: "docker-desktop" } });
   expect(doctor.body.checks).toContainEqual({ check: "file-sharing:folders", status: "pass", finding: { kind: "folders", running: 1, asked: 1, missing: 1 } });
 
   t.state.failing = ["stop orca-app"];
@@ -274,7 +274,7 @@ test("doctor gives each check with its fix; a failure of orca's machinery comes 
   expect(failed.body.findings).toEqual([]);
   t.state.failing = ["stop orca-app", "info"];
   const down = await t.call("POST", "/api/projects/app/stop", {});
-  expect(down.body.findings).toEqual([{ check: "docker:engine", status: "fail", finding: { kind: "engine-down" } }]);
+  expect(down.body.findings).toEqual([{ check: "docker:engine", status: "fail", finding: { kind: "engine-down", runtime: "docker-desktop" } }]);
   const wrong = await t.call("POST", "/api/projects/nope/stop", {});
   expect(wrong.body.recover).toBeUndefined();
   expect(wrong.body.findings).toBeUndefined();

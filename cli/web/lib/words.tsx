@@ -3,7 +3,7 @@
 // opened, in records over the kinds, so the compiler refuses one left out. The command line
 // words the same kinds its own way.
 import type { ReactNode } from "react";
-import type { CheckName, Finding, Outcome, Resources, Unready, Warning, Wording } from "../../shared/kinds";
+import type { CheckName, Finding, Outcome, Resources, RuntimeId, Unready, Warning, Wording } from "../../shared/kinds";
 import type { CheckView } from "../../shared/views";
 
 /** Something the page tells the user: what happened, and what to do about it, if anything (a command to run is shown as code) */
@@ -81,7 +81,7 @@ export const OUTCOMES: Wording<Outcome, Said> = {
 
 /** Each warning, as the page says it */
 export const WARNINGS: Wording<Warning, Said> = {
-  "memory-over-docker": ({ docker }) => ({ text: `That's more memory than Docker has (${memory(docker)}), so Docker's limit applies.`, fix: "Give Docker more in Docker Desktop's Settings → Resources." }),
+  "memory-over-docker": ({ docker, runtime }) => ({ text: `That's more memory than ${RUNTIMES[runtime].engine} has (${memory(docker)}), so ${RUNTIMES[runtime].engine}'s limit applies.`, fix: RUNTIMES[runtime].moreMemory }),
   "forward-not-running": ({ project }) => ({ text: `${project} isn't running; the address works once it is.`, fix: "Open a terminal in it, or keep it running." }),
   "host-elsewhere": ({ host, url }) => ({
     text: `${host} doesn't point at this Mac, so ${url} won't open here yet.`,
@@ -116,6 +116,7 @@ export const WARNINGS: Wording<Warning, Said> = {
 /** What each of the doctor's checks is about */
 export const CHECKS: Record<CheckName, string> = {
   "docker-desktop:status": "Docker Desktop",
+  "podman:machine": "Podman machine",
   "docker:engine": "Docker",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
@@ -125,25 +126,51 @@ export const CHECKS: Record<CheckName, string> = {
   "proxy:running": "Forwards proxy",
 };
 
-const restart = (
-  <>
-    Restart Docker Desktop: <Code>docker desktop restart</Code>, or quit it and open it again.
-  </>
-);
+/** Each runtime, as the page names it and says how to fix what's its own */
+const RUNTIMES: Record<RuntimeId, { engine: string; command: string; name: string; restart: ReactNode; moreMemory: ReactNode }> = {
+  "docker-desktop": {
+    engine: "Docker",
+    command: "docker",
+    name: "Docker Desktop",
+    restart: (
+      <>
+        Restart Docker Desktop: <Code>docker desktop restart</Code>, or quit it and open it again.
+      </>
+    ),
+    moreMemory: "Give Docker more in Docker Desktop's Settings → Resources.",
+  },
+  podman: {
+    engine: "Podman",
+    command: "podman",
+    name: "Podman's machine",
+    restart: (
+      <>
+        Restart Podman's machine: <Code>podman machine stop</Code>, then <Code>podman machine start</Code>.
+      </>
+    ),
+    moreMemory: (
+      <>
+        Give Podman's machine more: <Code>podman machine stop</Code>, then <Code>podman machine set --memory &lt;MB&gt;</Code>.
+      </>
+    ),
+  },
+};
+const restart = RUNTIMES["docker-desktop"].restart;
 const freeFiles = (free: string) => (
   <>
     Free file sharing's open files: <Code>{free}</Code>. If that doesn't help, restart Docker Desktop.
   </>
 );
 const n = (x: number) => x.toLocaleString("en-US");
-const unready = (p: Unready) =>
-  !p.ran ? `Docker couldn't run a command in it (${p.said})` : `${and(p.missing.map((m) => `${m.target} (${m.source} on this Mac)`)).join("")} ${p.missing.length === 1 ? "isn't" : "aren't"} there inside it`;
+const unready = (p: Unready, runtime: RuntimeId) =>
+  !p.ran ? `${RUNTIMES[runtime].engine} couldn't run a command in it (${p.said})` : `${and(p.missing.map((m) => `${m.target} (${m.source} on this Mac)`)).join("")} ${p.missing.length === 1 ? "isn't" : "aren't"} there inside it`;
 
 /** Each finding, as the page says it after what it's about; `about` names it when it's about one project's */
 export const FINDINGS: Wording<Finding, Said & { about?: string }> = {
   desktop: ({ state }) => (state === "running" ? { text: "running" } : { text: `it says it's ${state}`, fix: restart }),
-  "engine-down": () => ({ text: "it isn't answering", fix: restart }),
-  engine: ({ version, memory: m, cpus }) => ({ text: `${version ? `version ${version}` : "answering"}${m ? `, with ${memory(m)} and ${cpus} CPUs in all` : ""}` }),
+  machine: ({ state }) => (state === "running" ? { text: "running" } : { text: `it says it's ${state}`, fix: <>Start it: <Code>podman machine start</Code></> }),
+  "engine-down": ({ runtime }) => ({ about: RUNTIMES[runtime].engine, text: "it isn't answering", fix: RUNTIMES[runtime].restart }),
+  engine: ({ runtime, version, memory: m, cpus }) => ({ about: RUNTIMES[runtime].engine, text: `${version ? `version ${version}` : "answering"}${m ? `, with ${memory(m)} and ${cpus} CPUs in all` : ""}` }),
   "open-files-uncounted": ({ reason, free }) => ({ text: `its open files can't be counted (${reason})`, fix: <>If folders go missing in containers: {freeFiles(free)}</> }),
   "open-files": ({ process, count, max, free }) => {
     const full = max !== null && count >= max;
@@ -152,25 +179,41 @@ export const FINDINGS: Wording<Finding, Said & { about?: string }> = {
       ...(full ? { fix: freeFiles(free) } : {}),
     };
   },
-  "folders-missing": ({ projects, free }) => ({ text: `no running container has its folders (${projects.join(", ")})`, fix: freeFiles(free) }),
+  "folders-missing": ({ projects, free, runtime }) => ({ text: `no running container has its folders (${projects.join(", ")})`, fix: free ? freeFiles(free) : RUNTIMES[runtime].restart }),
   folders: ({ running, asked, missing }) => ({
     text: running === 0 ? "no project running" : `${missing === 0 ? `there in all ${asked}` : `missing in ${missing} of ${running}`} running containers${asked < running ? `; ${running - asked} didn't answer` : ""}`,
   }),
-  "container-unready": ({ project, problem }) => ({
+  "container-unready": ({ project, problem, runtime }) => ({
     about: `${project}'s container`,
-    text: `isn't ready: ${unready(problem)}`,
-    fix: <>Stop {project}, then open a terminal in it again. If it still isn't ready, restart Docker Desktop.</>,
+    text: `isn't ready: ${unready(problem, runtime)}`,
+    fix: (
+      <>
+        Stop {project}, then open a terminal in it again. If it still isn't ready, restart {RUNTIMES[runtime].name}.
+      </>
+    ),
   }),
   "container-ready": ({ project }) => ({ about: `${project}'s container`, text: "ready for terminals" }),
   memory: ({ containers, used, total }) => ({ text: `${plural(containers, "running container")} (orca's and any others) use ${memory(used)}${total ? ` of ${memory(total)}` : ""}` }),
-  "oom-killed": ({ project, running }) => ({
+  "oom-killed": ({ project, running, runtime }) => ({
     about: `${project}'s memory`,
-    text: `Linux killed a process in its container for lack of memory ${running ? "since the container started" : "during its last run"}: its own memory limit, or Docker's memory as a whole, ran short`,
-    fix: `Give it more memory in its box settings; if Docker as a whole ran short, give Docker Desktop more (Settings → Resources).`,
+    text: `Linux killed a process in its container for lack of memory ${running ? "since the container started" : "during its last run"}: its own memory limit, or ${RUNTIMES[runtime].engine}'s memory as a whole, ran short`,
+    fix:
+      runtime === "docker-desktop" ? (
+        "Give it more memory in its box settings; if Docker as a whole ran short, give Docker Desktop more (Settings → Resources)."
+      ) : (
+        <>Give it more memory in its box settings; if {RUNTIMES[runtime].engine} as a whole ran short: {RUNTIMES[runtime].moreMemory}</>
+      ),
   }),
   "proxy-unneeded": () => ({ text: "not needed, with no forwards" }),
   "proxy-running": () => ({ text: "running" }),
-  "proxy-down": ({ proxy }) => ({ text: "it isn't running, so no forward answers", fix: <>Start it: <Code>docker start {proxy}</Code></> }),
+  "proxy-down": ({ proxy, runtime }) => ({
+    text: "it isn't running, so no forward answers",
+    fix: (
+      <>
+        Start it: <Code>{RUNTIMES[runtime].command} start {proxy}</Code>
+      </>
+    ),
+  }),
   "not-checked": ({ below }) => ({ text: `not checked, as ${CHECKS[below]} isn't working` }),
 };
 

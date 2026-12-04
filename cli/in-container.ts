@@ -1,17 +1,14 @@
 // What orca runs inside containers, each by name. Each is one `sh -c` whose first line of output
-// is "orca-ran <name>", so its output can't be mistaken for Docker's own (when Docker couldn't run
-// it), and a test fake can tell which ran.
+// is "orca-ran <name>", so its output can't be mistaken for the runtime's own (when it couldn't
+// run it), and a test fake can tell which ran. The box interface runs them (boxes.ts).
 
-/** A command to run in a container: its name, and the arguments after `docker exec <container>` */
+/** A command to run in a container: its name, and its arguments (the command and what it's given) */
 export type InContainer = { name: string; args: string[] };
 
 const script = (name: string, body: string, ...params: string[]): InContainer => ({
   name,
   args: ["sh", "-c", `echo 'orca-ran ${name}'; ${body}`, ...(params.length ? ["sh", ...params] : [])],
 });
-
-/** docker arguments that run one of these in a container */
-export const execIn = (container: string, c: InContainer) => ["exec", container, ...c.args];
 
 /** The output after its first line, or null when it didn't run (what's there is someone else's) */
 export function ranOutput(c: InContainer, stdout: string): string[] | null {
@@ -38,14 +35,3 @@ export const IN_CONTAINER = {
   /** The proxy's certificate authority's certificate, for the Mac to trust */
   proxyCa: script("proxy-ca", `cat ${CA_IN_PROXY}`),
 };
-
-/** docker arguments that run a command (or a shell) in a container, attached to this window */
-export const shellArgs = (container: string, command?: string[]) => ["exec", "-it", container, ...(command?.length ? command : ["bash"])];
-
-/** docker arguments that attach this window to the named terminal (tmux), creating it (running `command`) if needed. */
-export function terminalArgs(container: string, name: string, command?: string[]): string[] {
-  // A terminal type every modern terminal handles, rather than the Mac's own, which the
-  // container may not know (e.g. Ghostty's) or may be unusable (CI); COLORTERM for full color
-  const exec = ["exec", "-it", "-e", "TERM=xterm-256color", "-e", "COLORTERM", container, "tmux"];
-  return command?.length ? [...exec, "new-session", "-s", name, "--", ...command] : [...exec, "new-session", "-A", "-s", name];
-}

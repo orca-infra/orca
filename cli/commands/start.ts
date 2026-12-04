@@ -4,10 +4,9 @@ import { OrcaError } from "../errors";
 import { type Context, tilde } from "../context";
 import type { Outcome } from "../shared/kinds";
 import { SEARCH, tellOutcome, unready } from "../ui/words";
-import { attach, docker, probe } from "../docker";
 import { readConfig } from "../config";
 import { built, ensureImage, inspectImage, latestImage, type Image } from "../images";
-import { containerArgs, mounts } from "../container-spec";
+import { mounts } from "../container-spec";
 import { applyCreation, checkWithout } from "../creation";
 import { workspaceFile, type WorkspaceNews } from "../workspace-file";
 import { applySettings, describeResources, effective } from "../box-settings";
@@ -15,8 +14,7 @@ import { ensureNetwork, syncProxy } from "../proxy";
 import { beforeHomes, checkSupported, hasTerminals, imageHasTerminals, migrateCommand } from "../compat";
 import { activity, describe, keepUp, listTerminals, nextName, readiness } from "../terminals";
 import { unready as missingFor } from "./doctor";
-import { shellArgs, terminalArgs } from "../in-container";
-import { containerName, CURRENT_IMAGE, label, PROXY } from "../names";
+import { containerName, CURRENT_IMAGE, PROXY } from "../names";
 import { configFile, homeDir } from "../state";
 import { listContainers, type Container } from "../containers";
 import { claimRecord, hasHome, migrated, recordFor } from "../records";
@@ -116,7 +114,7 @@ const STEPS: Step<Start>[] = [
     needed: true,
     run: (s) => {
       const other = s.containers.find((c) => c.running && c.name !== s.container && c.workspace === s.folder);
-      if (other) throw new OrcaError(`${other.name} is already running on this folder; both would edit the same files.`, `Exit it first, or: docker stop ${other.name}`);
+      if (other) throw new OrcaError(`${other.name} is already running on this folder; both would edit the same files.`, `Exit it first, or: ${s.ctx.boxes.command} stop ${other.name}`);
     },
   },
   {
@@ -125,7 +123,7 @@ const STEPS: Step<Start>[] = [
     optional: { failed: (s) => `${s.name}'s own network couldn't be set up`, skipping: () => "Its forwards won't reach it until it's on it; the next orca start tries again." },
     run: async (s) => {
       const n = await ensureNetwork(s.ctx, s.name);
-      if (reusing(s) && !s.existing!.networks.includes(n)) await docker(s.ctx, ["network", "connect", n, s.container]);
+      if (reusing(s) && !s.existing!.networks.includes(n)) await s.ctx.boxes.connect(n, s.container);
       s.network = n;
     },
   },
@@ -134,7 +132,7 @@ const STEPS: Step<Start>[] = [
     when: (s) => allForwards(s.ctx).length > 0,
     optional: {
       failed: () => "The forwards proxy couldn't be brought up to date",
-      skipping: (s) => `Every project's forwards may not work until it is; ${s.name} itself is unaffected. To start the proxy afresh: docker rm -f ${PROXY}`,
+      skipping: (s) => `Every project's forwards may not work until it is; ${s.name} itself is unaffected. To start the proxy afresh: ${s.ctx.boxes.command} rm -f ${PROXY}`,
     },
     run: async (s) => void (await syncProxy(s.ctx)),
   },
@@ -148,7 +146,7 @@ const STEPS: Step<Start>[] = [
         throw new OrcaError(`${s.container} is running${open.length ? `, with ${count(open.length)} open` : ""}.`, `Stop it first (this ends every terminal in it): orca stop ${s.name}`);
       }
       s.ctx.say(`Removing ${s.container} to recreate it (--fresh)`);
-      await docker(s.ctx, ["rm", s.container]);
+      await s.ctx.boxes.remove(s.container);
     },
   },
   {
@@ -198,7 +196,7 @@ async function openExisting(s: Start): Promise<number | Outcome> {
   }
   if (!s.existing!.running) {
     c.say(`Starting ${s.name}`);
-    await docker(c, ["start", s.container]);
+    await c.boxes.start(s.container);
   }
   const box = { name: s.name, container: s.container, folder: s.folder };
   return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
@@ -211,10 +209,9 @@ async function makeContainer(s: Start): Promise<number | Outcome> {
   if (!latest) throw new OrcaError("The orca image isn't on this Mac yet.", "Run: orca update");
   c.say(`Creating ${s.name}: ${tilde(c, s.folder)}, home in ${tilde(c, s.home)}`);
   if (s.newHome) await applyCreation(c, s.home, s.without, (l) => c.say(l));
-  const spec = containerArgs({ name: s.name, folder: s.folder, home: s.home, network: s.network, resources: effective(c, s.name) });
-  const create = ["--name", s.container, "--label", label("project", s.name), ...spec, s.chosen?.ref ?? CURRENT_IMAGE];
+  const spec = { container: s.container, project: s.name, image: s.chosen?.ref ?? CURRENT_IMAGE, folder: s.folder, home: s.home, network: s.network, resources: effective(c, s.name) };
   if (s.opts.makeOnly) {
-    await docker(c, ["create", ...create]);
+    await c.boxes.make(spec, "stopped");
     c.say(`Made ${s.container} from the image built ${built(latest)}; orca start opens it.`);
     return 0;
   }
@@ -222,13 +219,13 @@ async function makeContainer(s: Start): Promise<number | Outcome> {
     if (s.opts.up) throw new OrcaError(`The image is from before terminals, so ${s.container} can't be kept running without one.`, "Get the current image: orca update");
     // An image from before terminals: its main process is the first window's shell
     c.warn({ kind: "image-without-terminals" });
-    if (!s.opts.command) return attach(c, ["run", "-it", ...create, "bash"]);
-    await docker(c, ["run", "-d", "-it", ...create, "bash"]);
-    return attach(c, shellArgs(s.container, s.opts.command));
+    if (!s.opts.command) return c.boxes.makeHere(spec, ["bash"]);
+    await c.boxes.make(spec, "background", ["bash"]);
+    return c.boxes.shell(s.container, s.opts.command);
   }
   // The container runs in the background while any terminal is open, or until it's stopped
   // if kept up (the image's orca-keepalive)
-  await docker(c, ["run", "-d", ...create]);
+  await c.boxes.make(spec, "background");
   const box = { name: s.name, container: s.container, folder: s.folder };
   return s.opts.up ? up(c, box) : openTerminal(c, box, s.opts);
 }
@@ -281,14 +278,14 @@ async function run(c: Context, path: string, opts: StartOptions): Promise<number
 type Started = { name: string; container: string; folder: string };
 
 /**
- * Refuses a container that lacks what a terminal needs: Docker able to run a command in it, and
+ * Refuses a container that lacks what a terminal needs: the runtime able to run a command in it, and
  * the folders orca mounts. Why is the doctor's to find: the failure is stuck, and concerns this project.
  */
 async function checkReady(ctx: Context, name: string, container: string, folder: string) {
   const r = await readiness(ctx, container, mounts({ folder, home: homeDir(ctx, name) }));
   ctx.log({ kind: "ready", target: container, ran: r.ran, missing: r.missing.map((m) => m.target) });
   const missing = missingFor(ctx, r);
-  const problem = missing && unready(missing);
+  const problem = missing && unready(missing, ctx.boxes.runtime);
   if (problem) throw new OrcaError(`${container} isn't ready: ${problem}.`, `Try: orca stop ${name}, then orca start again. To work meanwhile: orca fallback`, { stuck: true, project: name });
 }
 
@@ -316,13 +313,13 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
   const terminal = pick ?? nextName(open);
   ctx.say(open.some((t) => t.name === terminal) ? `Attaching to ${name} terminal ${terminal}` : `Opening ${name} terminal ${terminal}`);
   ctx.say("  Closing this window leaves it running; exit its shell to end it.");
-  const code = await attach(ctx, terminalArgs(container, terminal, opts.command));
+  const code = await ctx.boxes.terminal(container, terminal, opts.command);
   // Stopped here, where the last terminal ended, and said so, rather than unseen (a terminal
   // that ends with no window on it is the keepalive's to notice)
   const now = await activity(ctx, container);
   if (!now.up && now.terminals.length === 0) {
     ctx.say(`That was ${name}'s last terminal, so it's stopping. To keep it running without terminals: orca up ${tilde(ctx, folder)}`);
-    await probe(ctx, ["stop", container]);
+    await ctx.boxes.stop(container).catch(() => {});
   }
   return code;
 }
@@ -331,15 +328,15 @@ async function openTerminal(ctx: Context, { name, container, folder }: Started, 
 async function plainShell(ctx: Context, name: string, container: string, running: boolean, opts: StartOptions): Promise<number> {
   ctx.warn({ kind: "container-without-terminals", project: name });
   if (opts.command) {
-    if (!running) await docker(ctx, ["start", container]);
-    return attach(ctx, shellArgs(container, opts.command));
+    if (!running) await ctx.boxes.start(container);
+    return ctx.boxes.shell(container, opts.command);
   }
   if (running) {
     ctx.say(`${name} is already running: opening another shell in it`);
-    return attach(ctx, shellArgs(container));
+    return ctx.boxes.shell(container);
   }
   ctx.say(`Resuming ${name}`);
-  return attach(ctx, ["start", "-ai", container]);
+  return ctx.boxes.resume(container);
 }
 
 const count = (n: number) => `${n} terminal${n === 1 ? "" : "s"}`;

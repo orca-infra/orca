@@ -9,7 +9,7 @@ import type { Project } from "../projects";
 import type { ProxyState } from "../proxy";
 import type { Activity } from "../terminals";
 import { urlFor, type Forward } from "../forwards";
-import type { CheckName, Finding, Outcome, Unready, Warning, Wording } from "../shared/kinds";
+import type { CheckName, Finding, Outcome, RuntimeId, Unready, Warning, Wording } from "../shared/kinds";
 import type { CheckStatus } from "../shared/views";
 import { describeResources, formatMemory } from "../box-settings";
 import { HOME_HOLDS } from "../state";
@@ -28,7 +28,25 @@ export const RECREATING = { kept: `the project folder, ~ (${HOME_HOLDS})`, reset
 export const SEARCH = `looked for git repos up to ${DEPTH} levels down, skipping hidden folders and ${SKIPPED.join(", ")}`;
 
 export const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, or quit it and open it again";
-const freeFiles = (free: string) => `Free file sharing's open files: ${free}. If that doesn't help: ${RESTART_DOCKER}`;
+
+/** Each runtime, as the command line names it and says how to fix what's its own */
+export const RUNTIME_WORDS: Record<RuntimeId, { engine: string; command: string; restart: string; moreMemory: string; raise: string }> = {
+  "docker-desktop": {
+    engine: "Docker",
+    command: "docker",
+    restart: RESTART_DOCKER,
+    moreMemory: "give Docker Desktop more memory (Settings, Resources)",
+    raise: "Raise it in Docker Desktop's Settings → Resources",
+  },
+  podman: {
+    engine: "Podman",
+    command: "podman",
+    restart: "Restart Podman's machine: podman machine stop, then podman machine start",
+    moreMemory: "give Podman's machine more memory (podman machine stop, then podman machine set --memory <MB> and --cpus <n>)",
+    raise: "Raise it: podman machine stop, then podman machine set --memory <MB> --cpus <n>",
+  },
+};
+const freeFiles = (free: string | null, runtime: RuntimeId = "docker-desktop") => (free ? `Free file sharing's open files: ${free}. If that doesn't help: ${RUNTIME_WORDS[runtime].restart}` : RUNTIME_WORDS[runtime].restart);
 
 const forwardLine = (project: string, url: string, port: number) => `${url} → ${project}:${port}`;
 
@@ -69,7 +87,10 @@ export const OUTCOMES: Wording<Outcome, Message> = {
 
 /** Each warning, as the command line says it */
 export const WARNINGS: Wording<Warning | CliWarning, Message> = {
-  "memory-over-docker": ({ docker }) => ({ text: `That's more memory than Docker has (${formatMemory(docker)}), so Docker's limit applies.`, fix: "Raise it in Docker Desktop's Settings → Resources." }),
+  "memory-over-docker": ({ docker, runtime }) => {
+    const r = RUNTIME_WORDS[runtime];
+    return { text: `That's more memory than ${r.engine} has (${formatMemory(docker)}), so ${r.engine}'s limit applies.`, fix: `${r.raise}.` };
+  },
   "forward-not-running": ({ project }) => ({ text: `${project} isn't running; the address works once it is.`, fix: "orca start" }),
   "host-elsewhere": ({ host, url }) => ({ text: `${host} doesn't point at this Mac, so ${url} won't open here yet.`, fix: `Point it here, e.g. with this line in /etc/hosts: 127.0.0.1 ${host}` }),
   "code-kept": ({ folder }) => ({ text: `The code stays in ${folder}.`, fix: "Remove it yourself if you don't need it." }),
@@ -97,6 +118,7 @@ export const WARNINGS: Wording<Warning | CliWarning, Message> = {
 /** Each check's name, as its line starts */
 export const CHECK_LABELS: Record<CheckName, string> = {
   "docker-desktop:status": "Docker Desktop",
+  "podman:machine": "Podman machine",
   "docker:engine": "Docker",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
@@ -109,16 +131,17 @@ export const CHECK_LABELS: Record<CheckName, string> = {
 const n = (x: number) => x.toLocaleString("en-US");
 
 /** What a container lacks for a terminal, as a clause */
-export const unready = (p: Unready): string =>
+export const unready = (p: Unready, runtime: RuntimeId): string =>
   !p.ran
-    ? `Docker couldn't run a command in it (${p.said})`
+    ? `${RUNTIME_WORDS[runtime].engine} couldn't run a command in it (${p.said})`
     : `${p.missing.map((m) => `${m.target} (${m.source} on this Mac)`).join(" and ")} ${p.missing.length === 1 ? "isn't" : "aren't"} there inside it`;
 
 /** Each finding, as the command line says it after what it's about; `about` names the line when it's about one project's */
 export const FINDINGS: Wording<Finding, Message & { about?: string }> = {
   desktop: ({ state }) => (state === "running" ? { text: state } : { text: `it says it's ${state}`, fix: RESTART_DOCKER }),
-  "engine-down": () => ({ text: "it isn't answering", fix: RESTART_DOCKER }),
-  engine: ({ version, memory, cpus }) => ({ text: `${version ?? "answering"}${memory ? `, ${formatMemory(memory)}, ${cpus} CPUs` : ""}` }),
+  machine: ({ state }) => (state === "running" ? { text: state } : { text: `it says it's ${state}`, fix: "Start it: podman machine start" }),
+  "engine-down": ({ runtime }) => ({ about: RUNTIME_WORDS[runtime].engine, text: "it isn't answering", fix: RUNTIME_WORDS[runtime].restart }),
+  engine: ({ runtime, version, memory, cpus }) => ({ about: RUNTIME_WORDS[runtime].engine, text: `${version ?? "answering"}${memory ? `, ${formatMemory(memory)}, ${cpus} CPUs` : ""}` }),
   "open-files-uncounted": ({ reason, free }) => ({ text: `open files can't be counted (${reason})`, fix: `If folders go missing in containers: ${freeFiles(free)}` }),
   "open-files": ({ process, count, max, free }) => {
     const full = max !== null && count >= max;
@@ -127,21 +150,21 @@ export const FINDINGS: Wording<Finding, Message & { about?: string }> = {
       ...(full ? { fix: freeFiles(free) } : {}),
     };
   },
-  "folders-missing": ({ projects, free }) => ({ text: `no running container has its folders (${projects.join(", ")})`, fix: freeFiles(free) }),
+  "folders-missing": ({ projects, free, runtime }) => ({ text: `no running container has its folders (${projects.join(", ")})`, fix: freeFiles(free, runtime) }),
   folders: ({ running, asked, missing }) => ({
     text: running === 0 ? "no project running" : `${missing === 0 ? `present in ${asked}/${running}` : `missing in ${missing}/${running}`} running containers${asked < running ? `, ${running - asked} not answering` : ""}`,
   }),
-  "container-unready": ({ project, problem }) => ({ about: `${project}'s container`, text: `isn't ready: ${unready(problem)}`, fix: `orca stop ${project}, then orca start in its folder. If it still isn't ready: ${RESTART_DOCKER}` }),
+  "container-unready": ({ project, problem, runtime }) => ({ about: `${project}'s container`, text: `isn't ready: ${unready(problem, runtime)}`, fix: `orca stop ${project}, then orca start in its folder. If it still isn't ready: ${RUNTIME_WORDS[runtime].restart}` }),
   "container-ready": ({ project }) => ({ about: `${project}'s container`, text: "ready for terminals" }),
   memory: ({ containers, used, total }) => ({ text: `${containers} running container${containers === 1 ? "" : "s"} (orca's and any others) use${containers === 1 ? "s" : ""} ${formatMemory(used)}${total ? ` / ${formatMemory(total)}` : ""}` }),
-  "oom-killed": ({ project, running }) => ({
+  "oom-killed": ({ project, running, runtime }) => ({
     about: `${project}'s memory`,
-    text: `Linux killed a process in its container for lack of memory ${running ? "since the container started" : "during its last run"} (its own memory limit, or Docker's memory as a whole)`,
-    fix: `Give it more: orca settings ${project} --memory <amount>; if Docker as a whole ran short, give Docker Desktop more memory (Settings, Resources)`,
+    text: `Linux killed a process in its container for lack of memory ${running ? "since the container started" : "during its last run"} (its own memory limit, or ${RUNTIME_WORDS[runtime].engine}'s memory as a whole)`,
+    fix: `Give it more: orca settings ${project} --memory <amount>; if ${RUNTIME_WORDS[runtime].engine} as a whole ran short, ${RUNTIME_WORDS[runtime].moreMemory}`,
   }),
   "proxy-unneeded": () => ({ text: "not needed: no forwards" }),
   "proxy-running": () => ({ text: "running" }),
-  "proxy-down": ({ proxy }) => ({ text: "it isn't running, so no forward answers", fix: `Start it: docker start ${proxy}` }),
+  "proxy-down": ({ proxy, runtime }) => ({ text: "it isn't running, so no forward answers", fix: `Start it: ${RUNTIME_WORDS[runtime].command} start ${proxy}` }),
   "not-checked": ({ below }) => ({ text: `not checked, as ${CHECK_LABELS[below]} isn't working` }),
 };
 
@@ -223,7 +246,7 @@ export function forwardLines(ctx: Places & Mac & Pick<Console, "color">, forward
 }
 
 /** What orca status found: each project, what keeps it up and the memory it uses, the forwards and the proxy, and Docker's memory in all */
-export type StatusReport = { projects: Project[]; live: Map<string, Activity>; used: Map<string, number>; forwards: ({ project: string } & Forward)[]; proxy: ProxyState; total: number | null };
+export type StatusReport = { projects: Project[]; live: Map<string, Activity>; used: Map<string, number>; forwards: ({ project: string } & Forward)[]; proxy: ProxyState; total: number | null; runtime: RuntimeId };
 
 /** orca status, as the command line shows it: a line per project, then the forwards and the memory orca's running containers use */
 export function statusLines(ctx: Places & Mac & Pick<Console, "color">, r: StatusReport): string[] {
@@ -234,5 +257,7 @@ export function statusLines(ctx: Places & Mac & Pick<Console, "color">, r: Statu
     "",
     ...(r.forwards.length ? forwardLines(ctx, r.forwards, r.proxy) : [`Forwards: none (the proxy is ${r.proxy.running ? "running" : "stopped"})`]),
     `Memory: orca's ${running} running container${running === 1 ? "" : "s"} use${running === 1 ? "s" : ""} ${formatMemory(sum)}${r.total ? ` / ${formatMemory(r.total)}` : ""}`,
+    // Named when it isn't the default, Docker Desktop
+    ...(r.runtime === "docker-desktop" ? [] : [`Runtime: ${RUNTIME_WORDS[r.runtime].engine}`]),
   ];
 }

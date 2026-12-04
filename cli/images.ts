@@ -1,7 +1,6 @@
 import { OrcaError } from "./errors";
 import { labelGeneration } from "./compat";
 import { type Runtime, type Web } from "./context";
-import { attach, docker, probe } from "./docker";
 import { CURRENT_IMAGE, PREVIOUS_IMAGE, REGISTRY_IMAGE, REMOTE_IMAGE } from "./names";
 
 /** A published image's tag: the day it was built and its commit */
@@ -10,7 +9,7 @@ const DATED = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{7,40}$/;
 /**
  * The image a name given to orca means: "latest" (the newest published), "previous" (the one
  * the last change of the current image replaced), "current", a published <yyyy-mm-dd>-<commit>,
- * or any image name Docker knows.
+ * or any image name the runtime knows.
  */
 export function imageRef(name: string): string {
   if (name === "latest") return REMOTE_IMAGE;
@@ -34,11 +33,11 @@ export async function ensureImage(ctx: Runtime, name: string): Promise<{ ref: st
   throw new OrcaError(`There's no image ${name} on this Mac, or published.`, "See what there is: orca image ls");
 }
 
-/** Downloads an image, in the terminal so Docker shows its progress; on failure, says what to try. */
+/** Downloads an image, in the terminal so the runtime shows its progress; on failure, says what to try. */
 export async function pull(ctx: Runtime, ref: string, fix: string) {
-  if ((await attach(ctx, ["pull", ref])) === 0) return;
-  await docker(ctx, ["version"]); // turns "Docker isn't running" into its own message
-  throw new OrcaError(`Couldn't download ${ref} (Docker's message is above).`, fix);
+  if ((await ctx.boxes.pull(ref)) === 0) return;
+  await ctx.boxes.ensure(); // turns the runtime not running into its own message
+  throw new OrcaError(`Couldn't download ${ref} (${ctx.boxes.engine}'s message is above).`, fix);
 }
 
 /**
@@ -48,8 +47,8 @@ export async function pull(ctx: Runtime, ref: string, fix: string) {
 export async function makeCurrent(ctx: Runtime, image: Image): Promise<boolean> {
   const current = await inspectImage(ctx, CURRENT_IMAGE);
   if (current?.id === image.id) return false;
-  if (current) await docker(ctx, ["tag", current.id, PREVIOUS_IMAGE]);
-  await docker(ctx, ["tag", image.id, CURRENT_IMAGE]);
+  if (current) await ctx.boxes.tag(current.id, PREVIOUS_IMAGE);
+  await ctx.boxes.tag(image.id, CURRENT_IMAGE);
   return true;
 }
 
@@ -81,9 +80,6 @@ export async function latestImage(ctx: Runtime): Promise<Image | null> {
 }
 
 export async function inspectImage(ctx: Runtime, ref: string): Promise<Image | null> {
-  const r = await probe(ctx, ["image", "inspect", ref]);
-  if (r.code !== 0) return null;
-  const [img] = JSON.parse(r.stdout) as { Id: string; Created: string; Config?: { Labels?: Record<string, string> | null } }[];
-  const labels = img.Config?.Labels ?? {};
-  return { id: img.Id, created: img.Created, generation: labelGeneration(labels) };
+  const img = await ctx.boxes.image(ref);
+  return img && { id: img.id, created: img.created, generation: labelGeneration(img.labels) };
 }

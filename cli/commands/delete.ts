@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { OrcaError } from "../errors";
 import { tilde, type Context } from "../context";
 import type { Outcome } from "../shared/kinds";
-import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { removeNetwork, syncProxy } from "../proxy";
 import { PROXY } from "../names";
@@ -59,7 +58,7 @@ export async function del(ctx: Context, name: string, opts: DeleteOptions): Prom
     }
   }
 
-  if (p.container) await docker(ctx, ["rm", p.container.name]);
+  if (p.container) await ctx.boxes.remove(p.container.name);
   if (removeHome) {
     rmSync(home, { recursive: true, force: true });
     if (removeRecord) rmSync(record, { recursive: true, force: true });

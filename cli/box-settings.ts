@@ -1,11 +1,10 @@
 // Box settings: each project's container's memory and CPUs. A project's own (in its record, out
 // of its container's reach), else the defaults (boxSettings in config.json), else orca's.
-// Docker changes them on an existing container, running or not, so a change never recreates it.
+// The runtime changes them on an existing container, running or not, so a change never recreates it.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readConfig, writeConfig } from "./config";
 import { OrcaError } from "./errors";
 import { tilde, type Places, type Runtime } from "./context";
-import { docker, probe } from "./docker";
 import { type Container } from "./containers";
 import { boxSettingsFile, configFile } from "./state";
 
@@ -94,25 +93,15 @@ export function effective(ctx: Runtime & Places, project: string): Effective {
   return { memory: memory === undefined ? ORCA_DEFAULTS.memory : parseMemory(memory), cpus: cpus ?? ORCA_DEFAULTS.cpus, from: { memory: m, cpus: c } };
 }
 
-/** docker arguments giving a container its resources, for docker run and docker update. Swap is twice the memory, Docker's own default. */
-export const resourceArgs = (r: Resources) => [`--memory=${r.memory}`, `--memory-swap=${r.memory * 2}`, `--cpus=${r.cpus}`];
-
 /** Gives an existing container its resources if they differ; returns the old ones if it changed them. */
 export async function applySettings(ctx: Runtime & Places, container: Container, r: Resources): Promise<Resources | null> {
   if (container.memory === r.memory && container.cpus === r.cpus) return null;
-  await docker(ctx, ["update", ...resourceArgs(r), container.name]);
+  await ctx.boxes.setResources(container.name, r);
   return { memory: container.memory, cpus: container.cpus };
 }
 
-/** What Docker has in all (Docker Desktop's VM), shared by every container */
-export async function dockerTotal(ctx: Runtime & Places): Promise<Resources | null> {
-  const r = await probe(ctx, ["info", "--format", "{{.MemTotal}} {{.NCPU}}"]);
-  const [memory, cpus] = r.stdout.trim().split(" ").map(Number);
-  return r.code === 0 && memory > 0 && cpus > 0 ? { memory, cpus } : null;
-}
+/** What the runtime has in all (Docker Desktop's VM, a Podman machine), shared by every container */
+export const runtimeTotal = (ctx: Runtime & Places): Promise<Resources | null> => ctx.boxes.total();
 
-/** How much memory a running container uses right now, as Docker reports it (e.g. "2.1GiB") */
-export async function memoryUsed(ctx: Runtime & Places, container: string): Promise<string | null> {
-  const r = await probe(ctx, ["stats", "--no-stream", "--format", "{{.MemUsage}}", container]);
-  return r.code === 0 ? r.stdout.split("/")[0].trim() || null : null;
-}
+/** How much memory a running container uses right now, as the runtime reports it (e.g. "2.1GiB") */
+export const memoryUsed = (ctx: Runtime & Places, container: string): Promise<string | null> => ctx.boxes.memoryUsed(container);

@@ -1,24 +1,17 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { type Places } from "./context";
-import { homeDir } from "./state";
+import { type Runtime } from "./context";
 
 /** A Claude session in a project's home, as the dashboard lists it. */
 export type Session = { project: string; id: string; title: string; updated: number };
 
-/** Where Claude keeps sessions for /workspace, inside a project's home */
-const sessionsDir = (ctx: Places, project: string) => join(homeDir(ctx, project), ".claude/projects/-workspace");
+/** Where Claude keeps sessions for /workspace, within a project's home */
+const SESSIONS = ".claude/projects/-workspace";
 
-export function listSessions(ctx: Places, project: string): Session[] {
-  const dir = sessionsDir(ctx, project);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => /^[0-9a-f-]{36}\.jsonl$/.test(f))
-    .map((f) => {
-      const path = join(dir, f);
-      return { project, id: f.slice(0, -6), title: titleOf(path), updated: statSync(path).mtimeMs };
-    })
-    .sort((a, b) => b.updated - a.updated);
+/** A project's sessions, newest first, read from its home through the box interface (wherever the box is) */
+export async function listSessions(ctx: Runtime, project: string): Promise<Session[]> {
+  const files = (await ctx.boxes.home.list(project, SESSIONS)).filter((f) => /^[0-9a-f-]{36}\.jsonl$/.test(f.name));
+  const read = (name: string) => (from: "start" | "end") => ctx.boxes.home.read(project, `${SESSIONS}/${name}`, { from, bytes: CHUNK });
+  const sessions = await Promise.all(files.map(async (f) => ({ project, id: f.name.slice(0, -6), title: await titleOf(read(f.name)), updated: f.modified })));
+  return sessions.sort((a, b) => b.updated - a.updated);
 }
 
 /**
@@ -26,10 +19,10 @@ export function listSessions(ctx: Places, project: string): Session[] {
  * end), else the first thing the user typed. Session files can be many MB, so only the
  * last and first 256 KB are read.
  */
-export function titleOf(path: string): string {
-  const titled = lines(read(path, "end")).reverse().map(parse).find((r) => r?.customTitle || r?.aiTitle);
+async function titleOf(read: (from: "start" | "end") => Promise<string>): Promise<string> {
+  const titled = lines(await read("end")).reverse().map(parse).find((r) => r?.customTitle || r?.aiTitle);
   if (titled) return String(titled.customTitle || titled.aiTitle);
-  for (const r of lines(read(path, "start")).map(parse)) {
+  for (const r of lines(await read("start")).map(parse)) {
     if (r?.type !== "user" || r.isMeta) continue;
     const c = r.message?.content;
     const text = typeof c === "string" ? c : Array.isArray(c) ? c.find((p: { type: string }) => p.type === "text")?.text : undefined;
@@ -39,19 +32,6 @@ export function titleOf(path: string): string {
 }
 
 const CHUNK = 256 * 1024;
-
-function read(path: string, from: "start" | "end"): string {
-  const size = statSync(path).size;
-  const length = Math.min(size, CHUNK);
-  const buf = Buffer.alloc(length);
-  const fd = openSync(path, "r");
-  try {
-    readSync(fd, buf, 0, length, from === "start" ? 0 : size - length);
-  } finally {
-    closeSync(fd);
-  }
-  return buf.toString("utf8");
-}
 
 const lines = (text: string) => text.split("\n").filter(Boolean);
 

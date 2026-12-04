@@ -1,6 +1,7 @@
 #!/bin/bash
-# End-to-end tests of the compiled orca against real Docker: what the other tests can't fake.
-# Runs in CI (Linux; it needs Docker, which project containers don't have):
+# End-to-end tests of the compiled orca against a real runtime: what the other tests can't fake.
+# Runs in CI (Linux; it needs Docker, which project containers don't have), on Docker and on
+# Podman (ORCA_RUNTIME=podman, with DOCKER_HOST pointing this script's docker command at Podman):
 #   cli/test/e2e/e2e.sh <path-to-orca> [section...]    (all sections when none are named)
 # Needs the orca image tagged orca:latest. Each section starts from nothing (its own ORCA_DIR and
 # project folders) and removes every container, network and proxy it made, so any section can
@@ -183,6 +184,9 @@ forwards() {
   code=$(docker exec orca-web curl -s -o /dev/null -w '%{http_code}' -H 'Host: 3000.demo.localhost' http://orca-proxy/)
   [ "$code" = 403 ] || fail "a request from another project through the proxy should be refused (got $code)"
   docker exec orca-web curl -s -m 3 -o /dev/null http://orca-demo:3000/ && fail "projects should not reach each other's containers"
+  demo_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' orca-demo | awk '{print $1}')
+  [ -n "$demo_ip" ] || fail "demo should have an address on its network"
+  docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/" && fail "projects should not reach each other's containers, even by address"
 
   step "a URL is served too, over HTTPS from orca's certificate authority, with paths passed through"
   "$ORCA" forward 3000 --url https://dev.orca-e2e.test:8443/auth/callback --project demo | tee out.txt

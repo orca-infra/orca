@@ -6,6 +6,8 @@ import { type CliWarning, type Context } from "../../context";
 import type { Outcome, Warning } from "../../shared/kinds";
 import { tellOutcome, tellWarning } from "../../ui/words";
 import type { Docker, Result } from "../../docker";
+import { openRuntime } from "../../runtimes";
+import type { RuntimeId } from "../../shared/kinds";
 
 export type FakeContainer = {
   name: string;
@@ -271,7 +273,8 @@ function inspected(c: FakeContainer) {
 /** A context over a fresh temp folder standing in for the Mac's home. */
 /** `answers` answer `ask` and `choose` in turn; for `choose`, an option's value, or null to quit. */
 /** `names` are what hostnames look up to on the Mac (as /etc/hosts would say). */
-export function fakeContext(state: Partial<FakeState> = {}, answers: (string | null)[] = [], host: Record<string, string> = {}, names: Record<string, string[]> = {}) {
+/** `runtime`: which runtime's adapter runs over the fake docker command (Docker Desktop unless said), and the platform it thinks it's on */
+export function fakeContext(state: Partial<FakeState> = {}, answers: (string | null)[] = [], host: Record<string, string> = {}, names: Record<string, string[]> = {}, runtime: { id?: RuntimeId; platform?: NodeJS.Platform } = {}) {
   const home = mkdtempSync(join(tmpdir(), "orca-test-"));
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
   const { docker, calls, attached, sequence } = fakeDocker(full);
@@ -280,7 +283,8 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
   const warnings: (Warning | CliWarning)[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
-    docker,
+    // Set below, over the fake docker command, once the rest of the context is there
+    boxes: undefined as unknown as Context["boxes"],
     log: fileLog({ orcaDir: join(home, ".orca"), home }),
     orcaDir: join(home, ".orca"),
     home,
@@ -317,7 +321,8 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
       return new Response("", { status: 404 });
     },
   };
-  return { ctx, home, state: full, calls, attached, sequence, lines, warnings, launched, output: () => lines.join("\n") };
+  ctx.boxes = openRuntime(runtime.id ?? "docker-desktop", { cli: docker, host: ctx.host, log: ctx.log, places: ctx, platform: runtime.platform ?? process.platform });
+  return { ctx, home, state: full, docker, calls, attached, sequence, lines, warnings, launched, output: () => lines.join("\n") };
 }
 
 /** As the entry point does: shows a command's outcome after what it said, in the command line's words, and returns it (or the failure, caught) */

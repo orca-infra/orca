@@ -11,7 +11,7 @@ import { cliOnly, tilde, type Context } from "../context";
 import type { Outcome, Warning } from "../shared/kinds";
 import { sharedState } from "../present";
 import { lastUsed, loadProjects, type Project } from "../projects";
-import { dockerTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
+import { runtimeTotal, effective, memoryUsed, readBoxSettings } from "../box-settings";
 import { proxyState, trustCommand } from "../proxy";
 import { matchRoute, type BodyOf, type Params, type ResultOf, type RouteName } from "../shared/routes";
 import { listSessions, type Session } from "../sessions";
@@ -49,7 +49,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
     health: () => checks("light", { projects: "all", cost: "light" }),
     sharing: () => checks("sharing", { projects: [], cost: "moderate" }),
     doctor: () => checks("all", { projects: "all" }),
-    sessions: async () => (await loadProjects(ctx)).flatMap((p) => listSessions(ctx, p.name).map(sessionView)).sort((a, b) => b.updated - a.updated).slice(0, 200),
+    sessions: async () => (await Promise.all((await loadProjects(ctx)).map((p) => listSessions(ctx, p.name)))).flat().map(sessionView).sort((a, b) => b.updated - a.updated).slice(0, 200),
     projects: async () => {
       const projects = await loadProjects(ctx);
       const live = await activities(ctx, projects);
@@ -69,7 +69,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const terminals = p.container && !hasTerminals(p.container) ? null : (live?.terminals ?? []).map(terminalView);
       return {
         ...view(p, await pointing(), live),
-        sessions: listSessions(ctx, p.name).map(sessionView),
+        sessions: (await listSessions(ctx, p.name)).map(sessionView),
         terminals,
         image: { container, newest: latest?.created ?? null },
       };
@@ -79,7 +79,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const folder = startable(p);
       const session = body.session;
       if (session !== undefined) {
-        if (typeof session !== "string" || !listSessions(ctx, p.name).some((s) => s.id === session))
+        if (typeof session !== "string" || !(await listSessions(ctx, p.name)).some((s) => s.id === session))
           throw new OrcaError(`${p.name} has no session ${String(session)}.`);
         await openInTerminal(ctx, [opts.orca, "start", folder, "--", "claude", "--resume", session]);
         return done({ kind: "resuming-session", project: p.name });
@@ -118,7 +118,7 @@ export function createApi(ctx: Context, opts: { orca: string; version: string })
       const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
       const { memory, cpus, from } = effective(ctx, p.name);
       const own = readBoxSettings(ctx, p.name);
-      const total = await dockerTotal(ctx);
+      const total = await runtimeTotal(ctx);
       return { memory, cpus, from, own: { memory: own.memory, cpus: own.cpus }, used, total: total && { memory: total.memory, cpus: total.cpus } };
     },
     setSettings: async ({ params, body }) => {

@@ -3,7 +3,7 @@
 // opened, in records over the kinds, so the compiler refuses one left out. The command line
 // words the same kinds its own way.
 import type { ReactNode } from "react";
-import type { CheckName, Finding, Outcome, Resources, RuntimeId, Unready, Warning, Wording } from "../../shared/kinds";
+import type { CheckName, Finding, Outcome, Resources, RuntimeId, RuntimeLimit, Unready, Warning, Wording } from "../../shared/kinds";
 import type { CheckView } from "../../shared/views";
 
 /** Something the page tells the user: what happened, and what to do about it, if anything (a command to run is shown as code) */
@@ -117,7 +117,9 @@ export const WARNINGS: Wording<Warning, Said> = {
 export const CHECKS: Record<CheckName, string> = {
   "docker-desktop:status": "Docker Desktop",
   "podman:machine": "Podman machine",
+  "podman:docker-command": "The docker command",
   "docker:engine": "Docker",
+  "podman:version": "Podman's version",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
@@ -156,6 +158,10 @@ const RUNTIMES: Record<RuntimeId, { engine: string; command: string; name: strin
   },
 };
 const restart = RUNTIMES["docker-desktop"].restart;
+const LIMITS: Record<RuntimeLimit, string> = {
+  "networks-apart": "keeping projects' networks apart",
+  "live-resources": "changing a container's memory and CPUs so the change lasts",
+};
 const freeFiles = (free: string) => (
   <>
     Free file sharing's open files: <Code>{free}</Code>. If that doesn't help, restart Docker Desktop.
@@ -169,6 +175,20 @@ const unready = (p: Unready, runtime: RuntimeId) =>
 export const FINDINGS: Wording<Finding, Said & { about?: string }> = {
   desktop: ({ state }) => (state === "running" ? { text: "running" } : { text: `it says it's ${state}`, fix: restart }),
   machine: ({ state }) => (state === "running" ? { text: "running" } : { text: `it says it's ${state}`, fix: <>Start it: <Code>podman machine start</Code></> }),
+  "command-missing": ({ command, runtime }) => ({
+    text: `it isn't installed, and orca talks to ${RUNTIMES[runtime].engine} through it`,
+    fix: (
+      <>
+        Install the command alone: <Code>brew install {command}</Code>
+      </>
+    ),
+  }),
+  "command-present": () => ({ text: "installed" }),
+  "runtime-unsupported": ({ runtime, version, minimum, notHeld }) => ({
+    about: RUNTIMES[runtime].engine,
+    text: `version ${version} is older than orca supports (${minimum}), so orca doesn't rely on it for ${notHeld.map((l) => LIMITS[l]).join(", or ")}`,
+    fix: `Update ${RUNTIMES[runtime].engine} to ${minimum} or later.`,
+  }),
   "engine-down": ({ runtime }) => ({ about: RUNTIMES[runtime].engine, text: "it isn't answering", fix: RUNTIMES[runtime].restart }),
   engine: ({ runtime, version, memory: m, cpus }) => ({ about: RUNTIMES[runtime].engine, text: `${version ? `version ${version}` : "answering"}${m ? `, with ${memory(m)} and ${cpus} CPUs in all` : ""}` }),
   "open-files-uncounted": ({ reason, free }) => ({ text: `its open files can't be counted (${reason})`, fix: <>If folders go missing in containers: {freeFiles(free)}</> }),

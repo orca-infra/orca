@@ -71,8 +71,11 @@ export type Warning =
 /** What runs the boxes on this Mac (cli/runtimes/ has each) */
 export type RuntimeId = "docker-desktop" | "podman";
 
+/** What orca relies on a runtime for, that an older version of it isn't known to give */
+export type RuntimeLimit = "networks-apart" | "live-resources";
+
 /** orca doctor's checks, by their names in `orca doctor --json` (the draft's "component:measurement"), lowest layer first */
-export type CheckName = "docker-desktop:status" | "podman:machine" | "docker:engine" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "memory:oom-killed" | "proxy:running";
+export type CheckName = "docker-desktop:status" | "podman:machine" | "podman:docker-command" | "docker:engine" | "podman:version" | "file-sharing:open-files" | "file-sharing:folders" | "container:ready" | "memory:utilization" | "memory:oom-killed" | "proxy:running";
 
 /** What a container lacks for a terminal: the runtime couldn't run a command in it (what it said), or folders orca mounts aren't there (where they are on the Mac) */
 export type Unready = { ran: false; said: string } | { ran: true; missing: { target: string; source: string }[] };
@@ -88,6 +91,11 @@ export type Finding =
   /** A Podman machine's state, as it says it */
   | { kind: "machine"; state: string }
   | { kind: "engine-down"; runtime: RuntimeId }
+  /** A command the runtime needs (orca talks to Podman through docker), there or not */
+  | { kind: "command-missing"; command: string; runtime: RuntimeId }
+  | { kind: "command-present"; command: string }
+  /** The runtime's version is older than orca supports: what orca relies on that isn't known to hold there */
+  | { kind: "runtime-unsupported"; runtime: RuntimeId; version: string; minimum: string; notHeld: RuntimeLimit[] }
   | { kind: "engine"; runtime: RuntimeId; version: string | null; memory: number | null; cpus: number | null }
   | { kind: "open-files-uncounted"; reason: string; free: string }
   /** How many files file sharing (process) has open, of macOS's maximum per process */

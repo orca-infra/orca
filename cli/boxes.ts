@@ -4,7 +4,7 @@
 // Only what orca uses today is here.
 import type { Resources } from "./box-settings";
 import type { InContainer } from "./in-container";
-import type { RuntimeId } from "./shared/kinds";
+import type { RuntimeId, RuntimeLimit } from "./shared/kinds";
 
 /** A box's container, as orca sees it */
 export type Container = {
@@ -61,6 +61,8 @@ export type HomeFile = { name: string; modified: number; size: number };
 export interface Boxes {
   /** Which runtime this is (runtimes/ lists them) */
   readonly runtime: RuntimeId;
+  /** Its name: Docker Desktop, Podman */
+  readonly name: string;
   /** Its engine's name, as the command line says it: Docker, Podman */
   readonly engine: string;
   /** The command a person types for it, for commands orca prints to paste */
@@ -108,6 +110,10 @@ export interface Boxes {
   memoryUsed(container: string): Promise<string | null>;
   /** The Mac's file sharing's open files, where this runtime's file sharing is one orca knows to count; null otherwise */
   openFiles(): Promise<OpenFiles | null>;
+  /** Commands it needs on the Mac that aren't installed */
+  missingCommands(): Promise<string[]>;
+  /** For a version of its engine older than orca supports: the oldest it supports, and what orca relies on that isn't known to hold there; null when supported */
+  support(version: string): { minimum: string; notHeld: RuntimeLimit[] } | null;
   /** Whether it can publish a port below 1024 on the Mac */
   lowPorts(): Promise<boolean>;
 

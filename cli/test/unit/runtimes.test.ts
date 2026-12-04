@@ -1,7 +1,7 @@
 // The runtimes: which one orca uses, and what the Podman adapter does of its own (where its API
 // is, what holds it, what it can't do), over the same fake docker command as Docker Desktop's.
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkup } from "../../commands/doctor";
 import { forward } from "../../commands/forward";
@@ -126,27 +126,47 @@ test("Podman rootless can't publish ports below 1024: a URL on one is refused, s
   expect(rootful.calls.find((c) => c[0] === "run")).toContain("127.0.0.1:443:443");
 });
 
-test("orca doctor and orca status say it's Podman: its machine, its engine, and Podman's own fixes", async () => {
+test("orca doctor and orca status say it's Podman, and its version: its machine, the docker command, its engine, and Podman's own fixes", async () => {
   const t = onPodman("darwin", MAC_MACHINE("/Users/me"));
   const lines = checkLines(await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true }));
-  expect(lines[0]).toBe("✓ Podman machine: running");
-  expect(lines[1]).toMatch(/^✓ Podman: 27\.0\.0/);
+  expect(lines.slice(0, 3)).toEqual(["✓ Podman machine: running", "✓ docker command: installed", expect.stringMatching(/^✓ Podman: 27\.0\.0/)]);
   await status(t.ctx);
-  expect(t.output()).toContain("Runtime: Podman");
+  expect(t.output()).toContain("Runtime: Podman 27.0.0");
 
   const down = onPodman("darwin", MAC_MACHINE("/Users/me", "stopped"));
-  expect(checkLines(await checkup(down.ctx, { projects: "all", cost: "light" }, { openFiles: true })).slice(0, 4)).toEqual([
+  expect(checkLines(await checkup(down.ctx, { projects: "all", cost: "light" }, { openFiles: true })).slice(0, 5)).toEqual([
     "✗ Podman machine",
     "    it says it's stopped",
     "    Start it: podman machine start",
+    "✓ docker command: installed",
     "- Docker: not checked, as Podman machine isn't working",
   ]);
 });
 
-test("Docker Desktop's status says nothing of a runtime", async () => {
+test("on Podman, orca doctor checks the docker command is installed, and says how to install it alone", async () => {
+  const t = onPodman("darwin", MAC_MACHINE("/Users/me"));
+  t.docker.run = async () => ({ code: 127, stdout: "", stderr: "docker: command not found" });
+  const lines = checkLines(await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true }));
+  expect(lines.slice(1, 4)).toEqual(["✗ docker command", "    it isn't installed, and orca talks to Podman through it", "    Install the command alone: brew install docker"]);
+  expect(lines[4]).toBe("- Docker: not checked, as docker command isn't working");
+});
+
+test("a Podman older than orca supports is a warning naming what orca doesn't rely on it for, not a refusal", async () => {
+  const t = onPodman("linux", LINUX_SOCKET);
+  const run = t.docker.run.bind(t.docker);
+  t.docker.run = async (args) => (args[0] === "info" ? { code: 0, stdout: JSON.stringify({ ServerVersion: "4.9.3", MemTotal: 8 * 1024 ** 3, NCPU: 4 }), stderr: "" } : run(args));
+  const results = await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true });
+  expect(results.find((r) => r.check === "podman:version")).toMatchObject({ status: "warn", finding: { kind: "runtime-unsupported", version: "4.9.3", minimum: "5.0", notHeld: ["networks-apart", "live-resources"] } });
+  expect(checkLines(results).join("\n")).toContain("! Podman\n    4.9.3 is older than orca supports (5.0), so orca doesn't rely on it for projects' networks kept apart, or changing a container's memory and CPUs so the change lasts\n    Update Podman to 5.0 or later");
+  expect(t.ctx.boxes.support("5.0.0")).toBeNull();
+  expect(t.ctx.boxes.support("5.7.0")).toBeNull();
+});
+
+test("orca status names the runtime and its version: Docker Desktop by default", async () => {
   const t = fakeContext();
   await status(t.ctx);
-  expect(t.output()).not.toContain("Runtime:");
+  expect(t.output()).toContain("Runtime: Docker Desktop (Docker 27.0.0)");
+  expect(t.ctx.boxes.support("20.10.0")).toBeNull();
 });
 
 test("Podman 5.1 and later change a container's memory and CPUs as Docker does; before 5.1 (no update in its API, and changes lost on restart) it's refused, saying why", async () => {
@@ -179,4 +199,10 @@ test("Podman: a terminal is passed COLORTERM only when it's set, as Podman's API
     if (before === undefined) delete process.env.COLORTERM;
     else process.env.COLORTERM = before;
   }
+});
+
+test("RUNTIMES.md's table has a column for every runtime orca has, and no other", () => {
+  const doc = readFileSync(join(import.meta.dir, "../../../RUNTIMES.md"), "utf8");
+  const header = doc.split("\n").find((l) => l.startsWith("| |"))!;
+  expect(header.split("|").map((c) => c.trim()).filter(Boolean)).toEqual(RUNTIMES.map((r) => r.name));
 });

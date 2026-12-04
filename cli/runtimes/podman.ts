@@ -31,6 +31,12 @@ export function podman(d: Deps) {
   return dockerEngine(
     {
       runtime: "podman",
+      name: "Podman",
+      // orca talks to Podman through the docker command
+      missingCommands: async () => ((await d.cli.run(["--version"])).code === 127 ? ["docker"] : []),
+      // 5.0 and later (CI runs 5.7); on 4.9, a project's network was seen to lose its isolation
+      // after a restart, and memory and CPUs can't be changed so they last before 5.1 (RUNTIMES.md)
+      support: (version) => (older(version, "5.0") ? { minimum: "5.0", notHeld: ["networks-apart", "live-resources"] } : null),
       engine: "Podman",
       command: "podman",
       cli: {
@@ -72,8 +78,7 @@ export function podman(d: Deps) {
       // change them in place, and says so
       async cantUpdate(ask) {
         const version = (await ask(["version", "--format", "{{.Server.Version}}"])).stdout.trim();
-        const [major, minor] = version.split(".").map(Number);
-        if (!(major < 5 || (major === 5 && minor < 1))) return null;
+        if (!older(version, "5.1")) return null;
         return new OrcaError(
           `Podman ${version} can't change an existing container's memory and CPUs so they last (Podman 5.1 can).`,
           "Update Podman, or remake the container with them (keeps the folder and the home): orca stop <project>, then orca start --fresh in its folder",
@@ -97,4 +102,11 @@ export function podman(d: Deps) {
     },
     d,
   );
+}
+
+/** Whether a version (e.g. 4.9.3) is older than another (5.1) */
+export function older(version: string, than: string): boolean {
+  const [a, b] = [version, than].map((v) => v.split(/[.-]/).map((n) => Number.parseInt(n, 10) || 0));
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  return false;
 }

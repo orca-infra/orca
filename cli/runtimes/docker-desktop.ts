@@ -9,6 +9,11 @@ export const dockerDesktop = (d: Deps) =>
   dockerEngine(
     {
       runtime: "docker-desktop",
+      name: "Docker Desktop",
+      // A missing docker command is Docker Desktop not installed, which the engine's check says
+      missingCommands: async () => [],
+      // No minimum set yet: CI runs Docker Engine on GitHub's Ubuntu runner (RUNTIMES.md)
+      support: () => null,
       engine: "Docker",
       command: "docker",
       cli: d.cli,

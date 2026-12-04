@@ -18,6 +18,8 @@ function given(g: Given = {}): Facts {
   const container = (b: Box) => ({ name: `orca-${b.project}`, running: b.running ?? true, oomKilled: b.oom ?? false, labels: {} }) as unknown as Container;
   return {
     runtime: "docker-desktop",
+    missingCommands: async () => [],
+    support: () => null,
     engine: async () => (g.answers === false ? { answers: false, version: null, memory: null, cpus: null } : { answers: true, version: "27.0.0", memory: 16 * 1024 ** 3, cpus: 10 }),
     holder: async () => (g.desktop === null ? null : { runtime: "docker-desktop", state: g.desktop ?? "running" }),
     memory: async () => [{ container: "orca-a", used: 1024 ** 3 }],

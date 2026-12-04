@@ -1337,7 +1337,7 @@ https://dev.app.test:8443 {
     "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
     "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
     "run ps -a -q",
-    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run info --format {{json .}}",
     "run stats --no-stream --format {{.MemUsage}} orca-app",
     "run stats --no-stream --format {{.MemUsage}} orca-kept",
     "run inspect orca-app orca-web orca-old orca-kept orca-proxy",

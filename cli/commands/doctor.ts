@@ -77,13 +77,35 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    // orca talks to Podman through the docker command
+    name: "podman:docker-command",
+    cost: "light",
+    needs: [],
+    run: async (f) => {
+      if (f.runtime !== "podman") return [];
+      const missing = (await f.missingCommands()).includes("docker");
+      return [missing ? { status: "fail", finding: { kind: "command-missing", command: "docker", runtime: f.runtime } } : { status: "pass", finding: { kind: "command-present", command: "docker" } }];
+    },
+  },
+  {
     name: "docker:engine",
     cost: "light",
-    needs: ["docker-desktop:status", "podman:machine"],
+    needs: ["docker-desktop:status", "podman:machine", "podman:docker-command"],
     run: async (f) => {
       const e = await f.engine();
       if (!e.answers) return [{ status: "fail", finding: { kind: "engine-down", runtime: f.runtime } }];
       return [{ status: "pass", finding: { kind: "engine", runtime: f.runtime, version: e.version, memory: e.memory, cpus: e.cpus } }];
+    },
+  },
+  {
+    // A version older than orca supports: what orca relies on that isn't known to hold there
+    name: "podman:version",
+    cost: "light",
+    needs: ["docker:engine"],
+    run: async (f) => {
+      const { version } = await f.engine();
+      const unsupported = version ? f.support(version) : null;
+      return unsupported && version ? [{ status: "warn", finding: { kind: "runtime-unsupported", runtime: f.runtime, version, ...unsupported } }] : [];
     },
   },
   {

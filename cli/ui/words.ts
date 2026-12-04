@@ -9,7 +9,7 @@ import type { Project } from "../projects";
 import type { ProxyState } from "../proxy";
 import type { Activity } from "../terminals";
 import { urlFor, type Forward } from "../forwards";
-import type { CheckName, Finding, Outcome, RuntimeId, Unready, Warning, Wording } from "../shared/kinds";
+import type { CheckName, Finding, Outcome, RuntimeId, RuntimeLimit, Unready, Warning, Wording } from "../shared/kinds";
 import type { CheckStatus } from "../shared/views";
 import { describeResources, formatMemory } from "../box-settings";
 import { HOME_HOLDS } from "../state";
@@ -30,8 +30,9 @@ export const SEARCH = `looked for git repos up to ${DEPTH} levels down, skipping
 export const RESTART_DOCKER = "Restart Docker Desktop: docker desktop restart, or quit it and open it again";
 
 /** Each runtime, as the command line names it and says how to fix what's its own */
-export const RUNTIME_WORDS: Record<RuntimeId, { engine: string; command: string; restart: string; moreMemory: string; raise: string }> = {
+export const RUNTIME_WORDS: Record<RuntimeId, { name: string; engine: string; command: string; restart: string; moreMemory: string; raise: string }> = {
   "docker-desktop": {
+    name: "Docker Desktop",
     engine: "Docker",
     command: "docker",
     restart: RESTART_DOCKER,
@@ -39,12 +40,18 @@ export const RUNTIME_WORDS: Record<RuntimeId, { engine: string; command: string;
     raise: "Raise it in Docker Desktop's Settings → Resources",
   },
   podman: {
+    name: "Podman",
     engine: "Podman",
     command: "podman",
     restart: "Restart Podman's machine: podman machine stop, then podman machine start",
     moreMemory: "give Podman's machine more memory (podman machine stop, then podman machine set --memory <MB> and --cpus <n>)",
     raise: "Raise it: podman machine stop, then podman machine set --memory <MB> --cpus <n>",
   },
+};
+/** What orca relies on a runtime for, as a phrase */
+export const LIMIT_WORDS: Record<RuntimeLimit, string> = {
+  "networks-apart": "projects' networks kept apart",
+  "live-resources": "changing a container's memory and CPUs so the change lasts",
 };
 const freeFiles = (free: string | null, runtime: RuntimeId = "docker-desktop") => (free ? `Free file sharing's open files: ${free}. If that doesn't help: ${RUNTIME_WORDS[runtime].restart}` : RUNTIME_WORDS[runtime].restart);
 
@@ -119,7 +126,9 @@ export const WARNINGS: Wording<Warning | CliWarning, Message> = {
 export const CHECK_LABELS: Record<CheckName, string> = {
   "docker-desktop:status": "Docker Desktop",
   "podman:machine": "Podman machine",
+  "podman:docker-command": "docker command",
   "docker:engine": "Docker",
+  "podman:version": "Podman version",
   "file-sharing:open-files": "File sharing",
   "file-sharing:folders": "Folders from this Mac",
   "container:ready": "Containers",
@@ -140,6 +149,13 @@ export const unready = (p: Unready, runtime: RuntimeId): string =>
 export const FINDINGS: Wording<Finding, Message & { about?: string }> = {
   desktop: ({ state }) => (state === "running" ? { text: state } : { text: `it says it's ${state}`, fix: RESTART_DOCKER }),
   machine: ({ state }) => (state === "running" ? { text: state } : { text: `it says it's ${state}`, fix: "Start it: podman machine start" }),
+  "command-missing": ({ command, runtime }) => ({ text: `it isn't installed, and orca talks to ${RUNTIME_WORDS[runtime].engine} through it`, fix: `Install the command alone: brew install ${command}` }),
+  "command-present": () => ({ text: "installed" }),
+  "runtime-unsupported": ({ runtime, version, minimum, notHeld }) => ({
+    about: RUNTIME_WORDS[runtime].engine,
+    text: `${version} is older than orca supports (${minimum}), so orca doesn't rely on it for ${notHeld.map((l) => LIMIT_WORDS[l]).join(", or ")}`,
+    fix: `Update ${RUNTIME_WORDS[runtime].engine} to ${minimum} or later`,
+  }),
   "engine-down": ({ runtime }) => ({ about: RUNTIME_WORDS[runtime].engine, text: "it isn't answering", fix: RUNTIME_WORDS[runtime].restart }),
   engine: ({ runtime, version, memory, cpus }) => ({ about: RUNTIME_WORDS[runtime].engine, text: `${version ?? "answering"}${memory ? `, ${formatMemory(memory)}, ${cpus} CPUs` : ""}` }),
   "open-files-uncounted": ({ reason, free }) => ({ text: `open files can't be counted (${reason})`, fix: `If folders go missing in containers: ${freeFiles(free)}` }),
@@ -246,7 +262,14 @@ export function forwardLines(ctx: Places & Mac & Pick<Console, "color">, forward
 }
 
 /** What orca status found: each project, what keeps it up and the memory it uses, the forwards and the proxy, and Docker's memory in all */
-export type StatusReport = { projects: Project[]; live: Map<string, Activity>; used: Map<string, number>; forwards: ({ project: string } & Forward)[]; proxy: ProxyState; total: number | null; runtime: RuntimeId };
+export type StatusReport = { projects: Project[]; live: Map<string, Activity>; used: Map<string, number>; forwards: ({ project: string } & Forward)[]; proxy: ProxyState; total: number | null; runtime: { id: RuntimeId; version: string | null } };
+
+/** Which runtime runs the boxes, and its engine's version: "Docker Desktop (Docker 27.0.0)", "Podman 5.7.0" */
+const runtimeLine = ({ id, version }: StatusReport["runtime"]) => {
+  const { name, engine } = RUNTIME_WORDS[id];
+  const v = version ? `${engine} ${version}` : `${engine} not answering`;
+  return `Runtime: ${name === engine ? (version ? `${name} ${version}` : `${name}, not answering`) : `${name} (${v})`}`;
+};
 
 /** orca status, as the command line shows it: a line per project, then the forwards and the memory orca's running containers use */
 export function statusLines(ctx: Places & Mac & Pick<Console, "color">, r: StatusReport): string[] {
@@ -257,7 +280,6 @@ export function statusLines(ctx: Places & Mac & Pick<Console, "color">, r: Statu
     "",
     ...(r.forwards.length ? forwardLines(ctx, r.forwards, r.proxy) : [`Forwards: none (the proxy is ${r.proxy.running ? "running" : "stopped"})`]),
     `Memory: orca's ${running} running container${running === 1 ? "" : "s"} use${running === 1 ? "s" : ""} ${formatMemory(sum)}${r.total ? ` / ${formatMemory(r.total)}` : ""}`,
-    // Named when it isn't the default, Docker Desktop
-    ...(r.runtime === "docker-desktop" ? [] : [`Runtime: ${RUNTIME_WORDS[r.runtime].engine}`]),
+    runtimeLine(r.runtime),
   ];
 }

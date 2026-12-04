@@ -6,7 +6,7 @@ import { readiness, type Readiness } from "./terminals";
 import { listContainers, type Container } from "./containers";
 import type { Mac, Places, Runtime } from "./context";
 import { mounts } from "./container-spec";
-import type { Engine, HolderState, OpenFiles } from "./boxes";
+import type { Boxes, Engine, HolderState, OpenFiles } from "./boxes";
 import type { RuntimeId } from "./shared/kinds";
 import { LABELS, PROXY } from "./names";
 import { allForwards } from "./forwards";
@@ -22,6 +22,10 @@ export type Facts = {
   /** Which runtime the facts are of */
   runtime: RuntimeId;
   engine: () => Promise<Engine>;
+  /** Commands the runtime needs that aren't installed */
+  missingCommands: () => Promise<string[]>;
+  /** Whether a version of the runtime is supported, and if not, what isn't known to hold there */
+  support: Boxes["support"];
   /** The state of what holds the engine (Docker Desktop, a Podman machine), as it says it; null where there's none, or it doesn't say */
   holder: () => Promise<HolderState>;
   /** Memory each running container uses now, in bytes */
@@ -42,6 +46,8 @@ export function facts(ctx: Runtime & Places & Mac, opts: { openFiles: boolean })
   return {
     runtime: ctx.boxes.runtime,
     engine: once(() => ctx.boxes.engineFacts()),
+    missingCommands: once(() => ctx.boxes.missingCommands()),
+    support: (v) => ctx.boxes.support(v),
     holder: once(() => ctx.boxes.holder()),
     memory: once(async () => (await ctx.boxes.memoryUse()).map((m) => ({ container: m.container, used: bytes(m.used) }))),
     openFiles: once(async () => (opts.openFiles ? ctx.boxes.openFiles() : null)),

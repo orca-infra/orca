@@ -10,6 +10,7 @@ import type { LogEvent } from "../log";
 import type { OrcaError } from "../errors";
 import { label } from "../names";
 import type { RuntimeId } from "../shared/kinds";
+import type { Boxes as BoxesOf } from "../boxes";
 import { homeFiles } from "./home-files";
 
 /** What an adapter is given: the docker command (a fake in tests), a way to run programs on the Mac, orca's log, and where things are on the Mac */
@@ -24,6 +25,9 @@ export type Deps = {
 /** What a runtime that serves Docker's API has of its own */
 export type EngineFacts = {
   runtime: RuntimeId;
+  name: string;
+  missingCommands: BoxesOf["missingCommands"];
+  support: BoxesOf["support"];
   engine: string;
   command: string;
   /** The docker command, pointed at this engine */
@@ -115,7 +119,10 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
 
   return {
     runtime: f.runtime,
+    name: f.name,
     engine: f.engine,
+    missingCommands: f.missingCommands,
+    support: f.support,
     command: f.command,
 
     async list() {

@@ -37,6 +37,8 @@ export type EngineFacts = {
   unsetEnv: boolean;
   /** What a project's network needs beyond Docker's defaults, so containers on different ones can't reach each other */
   networkOptions: string[];
+  /** Changes a container's memory and CPUs its own way, where the docker command's way doesn't work */
+  setResources?: (container: string, r: Resources) => Promise<void>;
   /** Refuses, saying why, folders from the Mac it can't give a container */
   checkFolders: (folders: string[]) => Promise<void>;
 };
@@ -130,7 +132,7 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     start: async (c) => void (await must(["start", c])),
     stop: async (c) => void (await must(["stop", c])),
     remove: async (c, opts) => void (await must(["rm", ...(opts?.force ? ["-f"] : []), c])),
-    setResources: async (c, r) => void (await must(["update", ...resourceArgs(r), c])),
+    setResources: f.setResources ?? (async (c, r) => void (await must(["update", ...resourceArgs(r), c]))),
 
     run: async (c, x) => ran(await ask(["exec", c, ...x.args])),
     runOrFail: (c, x) => must(["exec", c, ...x.args]),

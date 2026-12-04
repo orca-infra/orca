@@ -137,7 +137,7 @@ terminals() {
   grep -q "Memory: orca's 1 running container uses" out.txt || fail "status should show orca's memory"
   if [ "$live_update" = true ]; then grep -Eq "(docker|podman) update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its runtime calls"; fi
   grep -q "orca doctor ok" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have the commands"
-  grep -q "health docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
+  grep -Eq "health (.* )?docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
 
   step "start opens a terminal in it, and leaving that keeps it running"
   in_tty start "$T/dev/demo" | tee out.txt

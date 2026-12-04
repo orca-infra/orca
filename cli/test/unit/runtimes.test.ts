@@ -1,0 +1,150 @@
+// The runtimes: which one orca uses, and what the Podman adapter does of its own (where its API
+// is, what holds it, what it can't do), over the same fake docker command as Docker Desktop's.
+import { expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkup } from "../../commands/doctor";
+import { forward } from "../../commands/forward";
+import { keepRunning, start } from "../../commands/start";
+import { status } from "../../commands/status";
+import type { Result } from "../../docker";
+import { chosenRuntime, openRuntime, RUNTIMES } from "../../runtimes";
+import { checkLines } from "../../ui/words";
+import { fakeContext } from "../support/fake";
+
+const ok = (stdout: string): Result => ({ code: 0, stdout: stdout + "\n", stderr: "" });
+
+/** A context whose runtime is Podman: `podman` answers what's given (argv after `podman`, joined), and the docker command records where it was pointed */
+function onPodman(platform: NodeJS.Platform, podman: Record<string, Result>, state: Parameters<typeof fakeContext>[0] = {}) {
+  const t = fakeContext(state);
+  const asked: string[] = [];
+  const host = async (argv: string[]): Promise<Result> => {
+    asked.push(argv.join(" "));
+    if (argv[0] !== "podman") return { code: 1, stdout: "", stderr: "" };
+    return podman[argv.slice(1).join(" ")] ?? { code: 1, stdout: "", stderr: `podman: unknown ${argv.slice(1).join(" ")}` };
+  };
+  const pointed: (string | undefined)[] = [];
+  const cli = {
+    run: (args: string[], env?: Record<string, string>) => (pointed.push(env?.DOCKER_HOST), t.docker.run(args)),
+    attach: (args: string[], env?: Record<string, string>) => (pointed.push(env?.DOCKER_HOST), t.docker.attach(args)),
+  };
+  t.ctx.boxes = openRuntime("podman", { cli, host, log: t.ctx.log, places: t.ctx, platform });
+  return { ...t, asked, pointed };
+}
+
+const LINUX_SOCKET = { "info --format {{.Host.RemoteSocket.Path}}": ok("/run/user/1001/podman/podman.sock") };
+const MAC_MACHINE = (home: string, state = "running") => ({
+  "machine inspect --format {{.ConnectionInfo.PodmanSocket.Path}}": ok("/var/folders/x/podman/podman-machine-default-api.sock"),
+  "machine inspect --format {{.State}}": ok(state),
+  "machine inspect --format {{range .Mounts}}{{.Source}}:{{end}}": ok(`${home}:/private:`),
+  "machine inspect --format {{.Rootful}}": ok("false"),
+});
+
+function project(t: ReturnType<typeof fakeContext>, name = "app", folder = join(t.home, "dev", name)) {
+  mkdirSync(folder, { recursive: true });
+  const dir = join(t.ctx.orcaDir, "projects", name);
+  mkdirSync(join(dir, "home"), { recursive: true });
+  writeFileSync(join(dir, "project-path"), folder + "\n");
+  return folder;
+}
+
+test("with no runtime set, orca uses Docker Desktop", () => {
+  const t = fakeContext();
+  expect(chosenRuntime(t.ctx, {})).toEqual({ id: "docker-desktop", from: "default" });
+  expect(t.ctx.boxes.runtime).toBe("docker-desktop");
+  expect(RUNTIMES.map((r) => r.id)).toEqual(["docker-desktop", "podman"]);
+});
+
+test("runtime in config.json chooses it, ORCA_RUNTIME overrides it, and a runtime orca doesn't know is refused", () => {
+  const t = fakeContext();
+  mkdirSync(t.ctx.orcaDir, { recursive: true });
+  writeFileSync(join(t.ctx.orcaDir, "config.json"), JSON.stringify({ runtime: "podman" }));
+  expect(chosenRuntime(t.ctx, {})).toEqual({ id: "podman", from: "config" });
+  expect(chosenRuntime(t.ctx, { ORCA_RUNTIME: "docker-desktop" })).toEqual({ id: "docker-desktop", from: "env" });
+  writeFileSync(join(t.ctx.orcaDir, "config.json"), JSON.stringify({ runtime: "colima" }));
+  expect(() => chosenRuntime(t.ctx, {})).toThrow("runtime in ~/");
+  expect(() => chosenRuntime(t.ctx, { ORCA_RUNTIME: "nope" })).toThrow('ORCA_RUNTIME names a runtime orca doesn\'t know: "nope"');
+});
+
+test("Podman: the docker command is pointed at the socket Podman says it serves, asked once (Linux: the user's own; a Mac: the machine's)", async () => {
+  const linux = onPodman("linux", LINUX_SOCKET);
+  await linux.ctx.boxes.list();
+  await linux.ctx.boxes.list();
+  expect(new Set(linux.pointed)).toEqual(new Set(["unix:///run/user/1001/podman/podman.sock"]));
+  expect(linux.asked.filter((a) => a.includes("RemoteSocket"))).toHaveLength(1);
+
+  const mac = onPodman("darwin", MAC_MACHINE("/Users/me"));
+  await mac.ctx.boxes.terminal("orca-app", "1");
+  expect(mac.pointed).toEqual(["unix:///var/folders/x/podman/podman-machine-default-api.sock"]);
+});
+
+test("Podman makes the same containers as Docker Desktop, with the same commands; its networks are made isolated, as Docker's are", async () => {
+  const docker = fakeContext();
+  const podman = onPodman("linux", LINUX_SOCKET);
+  for (const t of [docker, podman]) await keepRunning(t.ctx, project(t));
+  const strip = (t: { calls: string[][]; home: string }) => t.calls.map((c) => c.join(" ").replaceAll(t.home, "~"));
+  expect(strip(podman)).toEqual(strip(docker).map((c) => c.replace("network create --label orca.network=app", "network create --label orca.network=app --opt isolate=true")));
+  expect(strip(podman)).toContain("network create --label orca.network=app --opt isolate=true orca-net-app");
+});
+
+test("Podman not installed, the docker command not installed, the machine stopped: each said, with what to do", async () => {
+  const none = onPodman("darwin", { "machine inspect --format {{.ConnectionInfo.PodmanSocket.Path}}": { code: 127, stdout: "", stderr: "podman: command not found" } });
+  await expect(none.ctx.boxes.list()).rejects.toMatchObject({ message: "Podman isn't installed.", fix: expect.stringContaining("https://podman.io") });
+
+  const noCli = onPodman("darwin", MAC_MACHINE("/Users/me"));
+  noCli.docker.run = async () => ({ code: 127, stdout: "", stderr: "docker: command not found" });
+  await expect(noCli.ctx.boxes.list()).rejects.toMatchObject({ message: "orca talks to Podman with the docker command, which isn't installed.", fix: "Install the command alone: brew install docker" });
+
+  const stopped = onPodman("darwin", MAC_MACHINE("/Users/me", "stopped"));
+  stopped.docker.run = async () => ({ code: 1, stdout: "", stderr: "Cannot connect to Podman" });
+  await expect(stopped.ctx.boxes.list()).rejects.toMatchObject({ message: "Podman's machine is stopped.", fix: "Start it: podman machine start" });
+
+  const linux = onPodman("linux", LINUX_SOCKET);
+  linux.docker.run = async () => ({ code: 1, stdout: "", stderr: "Cannot connect" });
+  await expect(linux.ctx.boxes.list()).rejects.toMatchObject({ message: "Podman isn't answering.", fix: expect.stringContaining("systemctl --user start podman.socket") });
+});
+
+test("Podman on a Mac: a folder its machine doesn't share is refused before anything is made", async () => {
+  const t = onPodman("darwin", MAC_MACHINE("/Users/me"));
+  // The test's home isn't under /Users/me, so neither is the project
+  const folder = project(t);
+  await expect(start(t.ctx, folder, {})).rejects.toMatchObject({ message: expect.stringContaining(`Podman's machine doesn't share ${folder}`), fix: expect.stringContaining("podman machine init --volume") });
+  expect(t.calls.some((c) => c[0] === "run" || c[0] === "create")).toBe(false);
+});
+
+test("Podman rootless can't publish ports below 1024: a URL on one is refused, saying why and what to use", async () => {
+  const t = onPodman("linux", { ...LINUX_SOCKET, "info --format {{.Host.Security.Rootless}}": ok("true") });
+  project(t);
+  await expect(forward(t.ctx, { project: "app", add: 3000, url: "https://dev.app.test" })).rejects.toMatchObject({
+    message: "Podman runs containers rootless here, so the forwards proxy can't publish port 443 on this Mac.",
+    fix: "Use a URL with a port of 1024 or above, e.g. https://dev.myapp.com:8443",
+  });
+  // Rootful, it can
+  const rootful = onPodman("linux", { ...LINUX_SOCKET, "info --format {{.Host.Security.Rootless}}": ok("false") });
+  project(rootful);
+  await forward(rootful.ctx, { project: "app", add: 3000, url: "https://dev.app.test" });
+  expect(rootful.calls.find((c) => c[0] === "run")).toContain("127.0.0.1:443:443");
+});
+
+test("orca doctor and orca status say it's Podman: its machine, its engine, and Podman's own fixes", async () => {
+  const t = onPodman("darwin", MAC_MACHINE("/Users/me"));
+  const lines = checkLines(await checkup(t.ctx, { projects: "all", cost: "light" }, { openFiles: true }));
+  expect(lines[0]).toBe("✓ Podman machine: running");
+  expect(lines[1]).toMatch(/^✓ Podman: 27\.0\.0/);
+  await status(t.ctx);
+  expect(t.output()).toContain("Runtime: Podman");
+
+  const down = onPodman("darwin", MAC_MACHINE("/Users/me", "stopped"));
+  expect(checkLines(await checkup(down.ctx, { projects: "all", cost: "light" }, { openFiles: true })).slice(0, 4)).toEqual([
+    "✗ Podman machine",
+    "    it says it's stopped",
+    "    Start it: podman machine start",
+    "- Docker: not checked, as Podman machine isn't working",
+  ]);
+});
+
+test("Docker Desktop's status says nothing of a runtime", async () => {
+  const t = fakeContext();
+  await status(t.ctx);
+  expect(t.output()).not.toContain("Runtime:");
+});

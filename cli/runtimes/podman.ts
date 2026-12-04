@@ -67,6 +67,8 @@ export function podman(d: Deps) {
       openFiles: async () => null,
       // Rootless (the default), it can't publish ports below 1024
       lowPorts: async () => (mac ? (await line(["machine", "inspect", "--format", "{{.Rootful}}"])) === "true" : (await line(["info", "--format", "{{.Host.Security.Rootless}}"])) === "false"),
+      // Its API refuses a variable passed by name that isn't set ("badly formed, must be key=value")
+      unsetEnv: false,
       // Podman's networks reach each other unless each is made isolated (podman network create's isolate option)
       networkOptions: ["--opt", "isolate=true"],
       // A Podman machine shares the folders it was made with: the user's home unless others were given

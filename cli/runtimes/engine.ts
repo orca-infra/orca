@@ -33,6 +33,8 @@ export type EngineFacts = {
   holder: (ask: (args: string[]) => Promise<Result>) => Promise<HolderState>;
   openFiles: () => Promise<OpenFiles | null>;
   lowPorts: () => Promise<boolean>;
+  /** Whether it takes a variable passed by name (-e NAME) that isn't set here; if not, only one that is set is passed */
+  unsetEnv: boolean;
   /** What a project's network needs beyond Docker's defaults, so containers on different ones can't reach each other */
   networkOptions: string[];
   /** Refuses, saying why, folders from the Mac it can't give a container */
@@ -135,7 +137,8 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     terminal(c, name, command) {
       // A terminal type every modern terminal handles, rather than the Mac's own, which the
       // container may not know (e.g. Ghostty's) or may be unusable (CI); COLORTERM for full color
-      const exec = ["exec", "-it", "-e", "TERM=xterm-256color", "-e", "COLORTERM", c, "tmux"];
+      const colorterm = f.unsetEnv || process.env.COLORTERM !== undefined ? ["-e", "COLORTERM"] : [];
+      const exec = ["exec", "-it", "-e", "TERM=xterm-256color", ...colorterm, c, "tmux"];
       return here(command?.length ? [...exec, "new-session", "-s", name, "--", ...command] : [...exec, "new-session", "-A", "-s", name]);
     },
     shell: (c, command) => here(["exec", "-it", c, ...(command?.length ? command : ["bash"])]),

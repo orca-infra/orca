@@ -291,7 +291,8 @@ fallbacks() {
 
   step "your folder, a fresh home, printing the command it runs"
   fb "--kind fresh-home -- bash -c 'test -f /workspace/in-folder && touch ~/writable && $tools'" | tee out.txt >/dev/null || fail "the folder, a writable home or a tool is missing"
-  grep -q "docker run -it --rm -v $T/dev/demo:/workspace orca:latest bash -c" out.txt || fail "orca fallback should print what it runs"
+  # In the runtime's own command, to paste
+  grep -q "$([ "${ORCA_RUNTIME:-}" = podman ] && echo podman || echo docker) run -it --rm -v $T/dev/demo:/workspace orca:latest bash -c" out.txt || fail "orca fallback should print what it runs"
 
   step "no folders from the Mac: a clone in ~, kept for going back in"
   docker rm -f orca-fallback-demo >/dev/null 2>&1 || true

@@ -148,3 +148,30 @@ test("Docker Desktop's status says nothing of a runtime", async () => {
   await status(t.ctx);
   expect(t.output()).not.toContain("Runtime:");
 });
+
+test("Podman changes a container's memory and CPUs with podman update (its Docker-compatible API has none), and says when that fails", async () => {
+  const GB = 1024 ** 3;
+  const update = `update --memory=${12 * GB} --memory-swap=${24 * GB} --cpus=2 orca-app`;
+  const t = onPodman("linux", { ...LINUX_SOCKET, [update]: ok("orca-app") });
+  await t.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 });
+  expect(t.asked).toContain(`podman ${update}`);
+  expect(t.calls.some((c) => c[0] === "update")).toBe(false);
+  const failing = onPodman("linux", { ...LINUX_SOCKET, [update]: { code: 125, stdout: "", stderr: "Error: no such container" } });
+  await expect(failing.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 })).rejects.toMatchObject({ message: "podman update failed: Error: no such container" });
+});
+
+test("Podman: a terminal is passed COLORTERM only when it's set, as Podman's API refuses a name without a value", async () => {
+  const before = process.env.COLORTERM;
+  try {
+    delete process.env.COLORTERM;
+    const t = onPodman("linux", LINUX_SOCKET);
+    await t.ctx.boxes.terminal("orca-app", "1");
+    expect(t.attached[0]).not.toContain("COLORTERM");
+    process.env.COLORTERM = "truecolor";
+    await t.ctx.boxes.terminal("orca-app", "1");
+    expect(t.attached[1]).toContain("COLORTERM");
+  } finally {
+    if (before === undefined) delete process.env.COLORTERM;
+    else process.env.COLORTERM = before;
+  }
+});

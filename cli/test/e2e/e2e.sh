@@ -216,8 +216,14 @@ forwards() {
       podman run --rm --network orca-diag-b orca:latest curl -s -m 3 -o /dev/null -w 'b to a, with a container on both: %{http_code}\n' "http://$ip:3000/" || true
       podman run -d --name diag-b2 --network orca-diag-b orca:latest sleep 600 >/dev/null
       podman exec diag-b2 curl -s -m 3 -o /dev/null -w 'b2 (long-running) to a: %{http_code}\n' "http://$ip:3000/" || true
-      podman exec diag-b2 ip route || podman exec diag-b2 cat /proc/net/route
-      podman unshare --rootless-netns nft list ruleset 2>/dev/null | grep -i -A3 isolat | head -30 || podman unshare --rootless-netns iptables -S 2>/dev/null | grep -i isol | head
+      chains() { podman unshare --rootless-netns nft list chain inet netavark NETAVARK_ISOLATION_1 2>/dev/null | grep -o 'iifname "podman[0-9]*"' | tr '\n' ' '; echo; }
+      echo "networks: $(podman network ls --format '{{.Name}}={{.NetworkInterface}}' | tr '\n' ' ')"
+      echo "isolated now: $(chains)"
+      podman stop diag-b2 >/dev/null; echo "after diag-b2 stops: $(chains)"
+      podman start diag-b2 >/dev/null; echo "after diag-b2 starts again: $(chains)"
+      podman exec diag-b2 curl -s -m 3 -o /dev/null -w 'b2 (restarted) to a: %{http_code}\n' "http://$ip:3000/" || true
+      podman restart orca-web >/dev/null; echo "after orca-web restarts: $(chains)"
+      docker exec orca-web curl -s -m 3 -o /dev/null -w 'web (restarted) to demo: %{http_code}\n' "http://$demo_ip:3000/" || true
     fi
     fail "projects should not reach each other's containers, even by address"
   fi

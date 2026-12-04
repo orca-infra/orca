@@ -204,7 +204,17 @@ forwards() {
   docker exec orca-web curl -s -m 3 -o /dev/null http://orca-demo:3000/ && fail "projects should not reach each other's containers"
   demo_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' orca-demo | awk '{print $1}')
   [ -n "$demo_ip" ] || fail "demo should have an address on its network"
-  docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/" && fail "projects should not reach each other's containers, even by address"
+  if docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/"; then
+    if [ "${ORCA_RUNTIME:-}" = podman ]; then  # DIAGNOSTIC, temporary
+      podman version --format '{{.Server.Version}}'; /usr/libexec/podman/netavark --version || true
+      podman network inspect orca-net-demo | head -40; docker network inspect -f '{{json .Options}}' orca-net-demo
+      podman network create --opt isolate=true orca-diag-a && podman network create --opt isolate=true orca-diag-b && podman network inspect orca-diag-a | grep -i isol
+      podman run -d --name diag-a --network orca-diag-a orca:latest python3 -m http.server 3000 && sleep 2
+      ip=$(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' diag-a)
+      podman run --rm --network orca-diag-b orca:latest curl -s -m 3 -o /dev/null -w 'native isolate: %{http_code}\n' "http://$ip:3000/" || echo "native isolate: refused"
+    fi
+    fail "projects should not reach each other's containers, even by address"
+  fi
 
   step "a URL is served too, over HTTPS from orca's certificate authority, with paths passed through"
   "$ORCA" forward 3000 --url https://dev.orca-e2e.test:8443/auth/callback --project demo | tee out.txt

@@ -2,6 +2,10 @@
 
 What people using Orca should know, newest first: anything they have to do (marked **Action needed**), changes they'd notice, and new things worth knowing about. Everything else is in the git history. `orca update` links here; updating Orca in a project (`/install-orca`) shows the entries since that project's last update.
 
+## 2026-12-04
+
+- Podman can run your projects instead of Docker Desktop: set `"runtime": "podman"` in `~/.orca/config.json` (or `ORCA_RUNTIME=podman` for one command); Docker Desktop stays the default. orca talks to Podman through the `docker` command (install it alone with `brew install docker`), pointed at the Podman machine's own socket, never your default Docker context. `orca doctor` checks the Podman machine and `orca status` names the runtime. What Podman can't do here, orca says when it matters: a forward URL on a port below 1024 (rootless Podman can't publish one), a project folder the Podman machine doesn't share (it shares your home unless made with others). File sharing's open files aren't counted on Podman.
+
 ## 2026-12-03
 
 - `orca doctor`'s fix for file sharing's open files runs as root (`--user root`): it failed with "Permission denied" before.

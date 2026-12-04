@@ -69,6 +69,14 @@ jobs:
         if: matrix.runtime == 'podman'
         run: |
           podman version
+          # Ubuntu 26.04's AppArmor profile for pasta refuses podman's signal when a container on a
+          # bridge network stops ("rootless netns: kill network process: permission denied"):
+          # Launchpad #2154379, open. Its reported fix, the rule allowing it, for this runner only
+          f=/etc/apparmor.d/usr.bin.pasta
+          if [ -f "$f" ] && ! grep -q 'peer=podman' "$f"; then
+            awk '{ l[NR] = $0 } /^}/ { last = NR } END { for (i = 1; i <= NR; i++) { if (i == last) print "  signal (receive) set=(term) peer=podman,"; print l[i] } }' "$f" | sudo tee "$f.new" >/dev/null
+            sudo mv "$f.new" "$f" && sudo apparmor_parser -r "$f"
+          fi
           systemctl --user enable --now podman.socket
           sock=$(podman info --format '{{.Host.RemoteSocket.Path}}')
           {

@@ -44,6 +44,8 @@ export type EngineFacts = {
   networkOptions: string[];
   /** Why it can't change an existing container's memory and CPUs so they last, if it can't; `ask` asks the docker command */
   cantUpdate: (ask: (args: string[]) => Promise<Result>) => Promise<OrcaError | null>;
+  /** Changes them its own way, where the docker command's way doesn't do it all */
+  update?: (container: string, r: Resources) => Promise<void>;
   /** Refuses, saying why, folders from the Mac it can't give a container */
   checkFolders: (folders: string[]) => Promise<void>;
 };
@@ -143,7 +145,8 @@ export function dockerEngine(f: EngineFacts, d: Deps): Boxes {
     async setResources(c, r) {
       const cant = await f.cantUpdate(ask);
       if (cant) throw cant;
-      await must(["update", ...resourceArgs(r), c]);
+      if (f.update) await f.update(c, r);
+      else await must(["update", ...resourceArgs(r), c]);
     },
 
     run: async (c, x) => ran(await ask(["exec", c, ...x.args])),

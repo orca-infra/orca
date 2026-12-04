@@ -169,11 +169,14 @@ test("orca status names the runtime and its version: Docker Desktop by default",
   expect(t.ctx.boxes.support("20.10.0")).toBeNull();
 });
 
-test("Podman 5.1 and later change a container's memory and CPUs as Docker does; before 5.1 (no update in its API, and changes lost on restart) it's refused, saying why", async () => {
+test("Podman 5.1 and later change a container's memory and CPUs with podman update; before 5.1 (no update in its API, and changes lost on restart) it's refused, saying why", async () => {
   const GB = 1024 ** 3;
-  const recent = onPodman("linux", LINUX_SOCKET, { containers: [{ name: "orca-app", running: true }] });
+  const update = `update --memory=${12 * GB} --memory-swap=${24 * GB} --cpus=2 orca-app`;
+  const recent = onPodman("linux", { ...LINUX_SOCKET, [update]: ok("orca-app") });
   await recent.ctx.boxes.setResources("orca-app", { memory: 12 * GB, cpus: 2 });
-  expect(recent.calls).toContainEqual(["update", `--memory=${12 * GB}`, `--memory-swap=${24 * GB}`, "--cpus=2", "orca-app"]);
+  // podman's own command: through the API, the CPUs don't change
+  expect(recent.asked).toContain(`podman ${update}`);
+  expect(recent.calls.some((c) => c[0] === "update")).toBe(false);
 
   const old = onPodman("linux", LINUX_SOCKET);
   const run = old.docker.run.bind(old.docker);

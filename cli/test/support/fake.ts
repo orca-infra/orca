@@ -73,6 +73,8 @@ export type FakeState = {
 export function fakeDocker(state: FakeState) {
   const calls: string[][] = [];
   const attached: string[][] = [];
+  /** Every command, in the order made: run (captured) or attach (on the terminal), failing or not */
+  const sequence: string[] = [];
   const ok = (stdout = ""): Result => ({ code: 0, stdout, stderr: "" });
   const fail = (stderr: string): Result => ({ code: 1, stdout: "", stderr });
   const find = (n: string) => state.containers.find((c) => c.name === n);
@@ -117,6 +119,7 @@ export function fakeDocker(state: FakeState) {
 
   const docker: Docker = {
     async run(args) {
+      sequence.push(`run ${args.join(" ")}`);
       const r = await answer(args);
       if (!state.canary) return r;
       // What runs inside a container prints it on both streams; Docker's failures say it too
@@ -124,6 +127,7 @@ export function fakeDocker(state: FakeState) {
       return r.code === 0 ? r : { ...r, stderr: `${r.stderr} ${state.canary}-docker` };
     },
     async attach(args) {
+      sequence.push(`attach ${args.join(" ")}`);
       return attachFake(args);
     },
   };
@@ -246,7 +250,7 @@ export function fakeDocker(state: FakeState) {
     }
     return 0;
   }
-  return { docker, calls, attached };
+  return { docker, calls, attached, sequence };
 }
 
 function inspected(c: FakeContainer) {
@@ -270,7 +274,7 @@ function inspected(c: FakeContainer) {
 export function fakeContext(state: Partial<FakeState> = {}, answers: (string | null)[] = [], host: Record<string, string> = {}, names: Record<string, string[]> = {}) {
   const home = mkdtempSync(join(tmpdir(), "orca-test-"));
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
-  const { docker, calls, attached } = fakeDocker(full);
+  const { docker, calls, attached, sequence } = fakeDocker(full);
   const lines: string[] = [];
   /** Each warning given */
   const warnings: (Warning | CliWarning)[] = [];
@@ -313,7 +317,7 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
       return new Response("", { status: 404 });
     },
   };
-  return { ctx, home, state: full, calls, attached, lines, warnings, launched, output: () => lines.join("\n") };
+  return { ctx, home, state: full, calls, attached, sequence, lines, warnings, launched, output: () => lines.join("\n") };
 }
 
 /** As the entry point does: shows a command's outcome after what it said, in the command line's words, and returns it (or the failure, caught) */

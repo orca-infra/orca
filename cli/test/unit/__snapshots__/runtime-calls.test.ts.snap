@@ -1,0 +1,1554 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`each command path makes exactly the runtime calls it made before 1`] = `
+{
+  "dashboard: add a forward": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	@r2 host 5000.web.localhost
+	handle @r2 {
+		reverse_proxy orca-web:5000
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: create": [
+    "ended: 200",
+  ],
+  "dashboard: delete": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run rm orca-web",
+    "run network inspect orca-net-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "ended: 200",
+  ],
+  "dashboard: doctor": [
+    "run desktop status",
+    "run info --format {{json .}}",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-kept sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run stats --no-stream --format {{.Name}}	{{.MemUsage}}",
+    "ended: 200",
+  ],
+  "dashboard: health": [
+    "run desktop status",
+    "run info --format {{json .}}",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: info": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: open": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: open a session": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: open a terminal": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 200",
+  ],
+  "dashboard: project": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run image inspect orca:latest",
+    "run image inspect sha256:new",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 200",
+  ],
+  "dashboard: project health": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run desktop status",
+    "run info --format {{json .}}",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "ended: 200",
+  ],
+  "dashboard: projects": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 200",
+  ],
+  "dashboard: recreate": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: remove a forward": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    "run rm -f orca-proxy",
+    "run run -d --name orca-proxy --label orca.proxy=true --label orca.port=7320 --label orca.ports= -p 127.0.0.1:7320:80 -v <home>/.orca/proxy:/etc/caddy:ro -v orca-proxy-data:/data caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f",
+    "run network connect orca-net-app orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: sessions": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 200",
+  ],
+  "dashboard: set settings": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run update --memory=10737418240 --memory-swap=21474836480 --cpus=4 orca-app",
+    "ended: 200",
+  ],
+  "dashboard: settings": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run stats --no-stream --format {{.MemUsage}} orca-app",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "ended: 200",
+  ],
+  "dashboard: sharing": [
+    "run desktop status",
+    "run info --format {{json .}}",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-kept sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "ended: 200",
+  ],
+  "dashboard: stop": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-app",
+    "ended: 200",
+  ],
+  "dashboard: up": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-web",
+    "run network create --label orca.network=web orca-net-web",
+    "run network connect orca-net-web orca-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-web",
+    "run network connect orca-net-web orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run start orca-web",
+    "run exec orca-web sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-web sh -c echo 'orca-ran keep-up'; touch /run/orca/up",
+    "ended: 200",
+  ],
+  "delete: --home --yes": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run rm orca-web",
+    "run network inspect orca-net-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "ended: {"kind":"deleted","project":"web"}",
+  ],
+  "delete: --yes": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run rm orca-web",
+    "run network inspect orca-net-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "ended: {"kind":"deleted","project":"web"}",
+  ],
+  "delete: a running project": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "failed: orca-app is running.",
+  ],
+  "doctor": [
+    "run desktop status",
+    "run info --format {{json .}}",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-kept sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run stats --no-stream --format {{.Name}}	{{.MemUsage}}",
+    "ended: 0",
+  ],
+  "fallback: fresh home, a command": [
+    "run image inspect orca:latest",
+    "attach run -it --rm -v <home>/dev/web:/workspace orca:latest ls",
+    "ended: 0",
+  ],
+  "fallback: home": [
+    "run image inspect orca:latest",
+    "attach run -it --rm -v <home>/dev/web:/workspace -v <home>/.orca/projects/web/home:/home/node orca:latest bash",
+    "ended: 0",
+  ],
+  "fallback: no folders": [
+    "run image inspect orca:latest",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "attach run -it --name orca-fallback-web orca:latest bash",
+    "ended: 0",
+  ],
+  "fallback: no folders, a command": [
+    "run image inspect orca:latest",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run run -d -it --name orca-fallback-web orca:latest bash",
+    "attach exec -it orca-fallback-web ls",
+    "ended: 0",
+  ],
+  "forward: add": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	@r2 host 4000.web.localhost
+	handle @r2 {
+		reverse_proxy orca-web:4000
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: {"kind":"forwarded","project":"web","port":4000,"url":"http://4000.web.localhost:7320","extra":null}",
+  ],
+  "forward: add with a URL": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    "run rm -f orca-proxy",
+    "run run -d --name orca-proxy --label orca.proxy=true --label orca.port=7320 --label orca.ports=8443,9443 -p 127.0.0.1:7320:80 -p 127.0.0.1:8443:8443 -p 127.0.0.1:9443:9443 -v <home>/.orca/proxy:/etc/caddy:ro -v orca-proxy-data:/data caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f",
+    "run network connect orca-net-app orca-proxy",
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: {"kind":"forwarded","project":"app","port":3000,"url":null,"extra":"https://x.app.test:9443"}",
+  ],
+  "forward: list": [
+    "ended: {"kind":"forwards","project":"app","forwards":[{"port":3000,"url":"http://3000.app.localhost:7320","urls":[]},{"port":3001,"url":"http://3001.app.localhost:7320","urls":["https://dev.app.test:8443"]}]}",
+  ],
+  "forward: remove a URL": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    "run rm -f orca-proxy",
+    "run run -d --name orca-proxy --label orca.proxy=true --label orca.port=7320 --label orca.ports= -p 127.0.0.1:7320:80 -v <home>/.orca/proxy:/etc/caddy:ro -v orca-proxy-data:/data caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f",
+    "run network connect orca-net-app orca-proxy",
+    "ended: {"kind":"url-removed","project":"app","url":"https://dev.app.test:8443","port":3001,"still":"http://3001.app.localhost:7320"}",
+  ],
+  "forward: remove the last forwards": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    "run rm -f orca-proxy",
+    "run run -d --name orca-proxy --label orca.proxy=true --label orca.port=7320 --label orca.ports= -p 127.0.0.1:7320:80 -v <home>/.orca/proxy:/etc/caddy:ro -v orca-proxy-data:/data caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f",
+    "run network connect orca-net-app orca-proxy",
+    "--",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run rm -f orca-proxy",
+    "ended: {"kind":"forward-removed","project":"app","port":3000,"urls":["http://3000.app.localhost:7320"],"proxyStopped":true}",
+  ],
+  "list": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: undefined",
+  ],
+  "list --json": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: undefined",
+  ],
+  "settings: back to the defaults": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "ended: {"kind":"resources-set","project":"app","resources":{"memory":8589934592,"cpus":4},"was":null}",
+  ],
+  "settings: defaults, set": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run update --memory=8589934592 --memory-swap=17179869184 --cpus=2 orca-app",
+    "run update --memory=8589934592 --memory-swap=17179869184 --cpus=2 orca-web",
+    "run update --memory=8589934592 --memory-swap=17179869184 --cpus=2 orca-old",
+    "run update --memory=8589934592 --memory-swap=17179869184 --cpus=2 orca-kept",
+    "ended: {"kind":"defaults","resources":{"memory":8589934592,"cpus":2},"followed":[{"kind":"resources-set","project":"app","resources":{"memory":8589934592,"cpus":2},"was":{"memory":8589934592,"cpus":4}},{"kind":"resources-set","project":"web","resources":{"memory":8589934592,"cpus":2},"was":{"memory":8589934592,"cpus":4}},{"kind":"resources-set","project":"old","resources":{"memory":8589934592,"cpus":2},"was":{"memory":8589934592,"cpus":4}},{"kind":"resources-set","project":"kept","resources":{"memory":8589934592,"cpus":2},"was":{"memory":8589934592,"cpus":4}},{"kind":"resources-when-made","project":"bare","resources":{"memory":8589934592,"cpus":2}}]}",
+  ],
+  "settings: defaults, show": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "ended: {"kind":"defaults","resources":{"memory":8589934592,"cpus":4},"followed":[]}",
+  ],
+  "settings: set a running project's": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run update --memory=12884901888 --memory-swap=25769803776 --cpus=2 orca-app",
+    "ended: {"kind":"resources-set","project":"app","resources":{"memory":12884901888,"cpus":2},"was":{"memory":8589934592,"cpus":4}}",
+  ],
+  "settings: set a stopped project's": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run update --memory=6442450944 --memory-swap=12884901888 --cpus=4 orca-web",
+    "ended: {"kind":"resources-set","project":"web","resources":{"memory":6442450944,"cpus":4},"was":{"memory":8589934592,"cpus":4}}",
+  ],
+  "settings: show": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run stats --no-stream --format {{.MemUsage}} orca-app",
+    "ended: {"kind":"settings","project":"app","resources":{"memory":8589934592,"cpus":4},"from":{"memory":"orca","cpus":"orca"},"used":"1GiB"}",
+  ],
+  "start: --fresh": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-web",
+    "run network create --label orca.network=web orca-net-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-web",
+    "run network connect orca-net-web orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run rm orca-web",
+    "run image inspect orca:latest",
+    "run run -d --name orca-web --label orca.project=web -v <home>/dev/web:/workspace -v <home>/.orca/projects/web/home:/home/node --network orca-net-web --memory=8589934592 --memory-swap=17179869184 --cpus=4 --tmpfs /run/orca:mode=1777 -e ORCA_PROJECT=web -e CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=web orca:latest",
+    "run exec orca-web sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-web sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-web tmux new-session -A -s 1",
+    "run exec orca-web sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-web",
+    "ended: 0",
+  ],
+  "start: a container from before terminals": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-old",
+    "run network create --label orca.network=old orca-net-old",
+    "run network connect orca-net-old orca-old",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-old",
+    "run network connect orca-net-old orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "attach start -ai orca-old",
+    "ended: 0",
+  ],
+  "start: a container from before terminals, a command": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-old",
+    "run network create --label orca.network=old orca-net-old",
+    "run network connect orca-net-old orca-old",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-old",
+    "run network connect orca-net-old orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run start orca-old",
+    "attach exec -it orca-old ls",
+    "ended: 0",
+  ],
+  "start: a folder with no project yet": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-fresh",
+    "run network create --label orca.network=fresh orca-net-fresh",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-fresh",
+    "run network connect orca-net-fresh orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run run -d --name orca-fresh --label orca.project=fresh -v <home>/dev/fresh:/workspace -v <home>/.orca/projects/fresh/home:/home/node --network orca-net-fresh --memory=8589934592 --memory-swap=17179869184 --cpus=4 --tmpfs /run/orca:mode=1777 -e ORCA_PROJECT=fresh -e CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=fresh orca:latest",
+    "run exec orca-fresh sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-fresh sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-fresh tmux new-session -A -s 1",
+    "run exec orca-fresh sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-fresh",
+    "ended: 0",
+  ],
+  "start: a kept-up project": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-kept",
+    "run network create --label orca.network=kept orca-net-kept",
+    "run network connect orca-net-kept orca-kept",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-kept",
+    "run network connect orca-net-kept orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run exec orca-kept sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-kept tmux new-session -A -s 1",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 0",
+  ],
+  "start: a project without a container": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-bare",
+    "run network create --label orca.network=bare orca-net-bare",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-bare",
+    "run network connect orca-net-bare orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run run -d --name orca-bare --label orca.project=bare -v <home>/dev/bare:/workspace -v <home>/.orca/projects/bare/home:/home/node --network orca-net-bare --memory=8589934592 --memory-swap=17179869184 --cpus=4 --tmpfs /run/orca:mode=1777 -e ORCA_PROJECT=bare -e CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=bare orca:latest",
+    "run exec orca-bare sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-bare sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-bare tmux new-session -A -s 1",
+    "run exec orca-bare sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-bare",
+    "ended: 0",
+  ],
+  "start: a running project, a command": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-app",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-app tmux new-session -s 3 -- claude --resume",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 0",
+  ],
+  "start: a running project, a new terminal": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-app",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-app tmux new-session -A -s 3",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 0",
+  ],
+  "start: a running project, attaching to a terminal by name": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-app",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-app tmux new-session -A -s 1",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "ended: 0",
+  ],
+  "start: a stopped project": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-web",
+    "run network create --label orca.network=web orca-net-web",
+    "run network connect orca-net-web orca-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-web",
+    "run network connect orca-net-web orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run start orca-web",
+    "run exec orca-web sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-web sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "attach exec -it -e TERM=xterm-256color -e COLORTERM orca-web tmux new-session -A -s 1",
+    "run exec orca-web sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-web",
+    "ended: 0",
+  ],
+  "status": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run exec orca-kept sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run ps -a -q",
+    "run info --format {{.MemTotal}} {{.NCPU}}",
+    "run stats --no-stream --format {{.MemUsage}} orca-app",
+    "run stats --no-stream --format {{.MemUsage}} orca-kept",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: 0",
+  ],
+  "stop: not running": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "ended: {"kind":"not-running","project":"web"}",
+  ],
+  "stop: with terminals, --yes": [
+    "run ps -a -q",
+    "run image inspect orca:latest",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run exec orca-app sh -c echo 'orca-ran activity'; test -e /run/orca/up && echo up; tmux list-sessions -F '#{session_name}|#{session_attached}|#{session_activity}|#{pane_current_command}|#{host}|#{pane_title}'",
+    "run stop orca-app",
+    "ended: {"kind":"stopped","project":"app"}",
+  ],
+  "up: a folder with no project yet": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-fresh",
+    "run network create --label orca.network=fresh orca-net-fresh",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-fresh",
+    "run network connect orca-net-fresh orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run run -d --name orca-fresh --label orca.project=fresh -v <home>/dev/fresh:/workspace -v <home>/.orca/projects/fresh/home:/home/node --network orca-net-fresh --memory=8589934592 --memory-swap=17179869184 --cpus=4 --tmpfs /run/orca:mode=1777 -e ORCA_PROJECT=fresh -e CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=fresh orca:latest",
+    "run exec orca-fresh sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-fresh sh -c echo 'orca-ran keep-up'; touch /run/orca/up",
+    "ended: {"kind":"up","project":"fresh"}",
+  ],
+  "up: a running project": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-app",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run exec orca-app sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-app sh -c echo 'orca-ran keep-up'; touch /run/orca/up",
+    "ended: {"kind":"up","project":"app"}",
+  ],
+  "up: a stopped project": [
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network inspect orca-net-web",
+    "run network create --label orca.network=web orca-net-web",
+    "run network connect orca-net-web orca-web",
+    "run ps -a -q",
+    "run inspect orca-app orca-web orca-old orca-kept orca-proxy",
+    "run network ls --filter label=orca.network --format {{.Name}}",
+    "run network inspect orca-net-app orca-net-web",
+    "run network connect orca-net-web orca-proxy",
+    
+"run exec orca-proxy sh -c echo 'orca-ran proxy-reload'; printf %s "$1" > /tmp/Caddyfile && exec caddy reload --config /tmp/Caddyfile --adapter caddyfile sh # Written by orca; changes here are overwritten. Each project's forwards are listed in
+# ~/.orca/projects/<project>/forwards and changed with \`orca forward\`.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+http://:80 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host 3000.app.localhost
+	handle @r0 {
+		reverse_proxy orca-app:3000
+	}
+	@r1 host 3001.app.localhost
+	handle @r1 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+
+https://dev.app.test:8443 {
+	@fromProjects remote_ip 172.20.0.0/16 172.21.0.0/16
+	handle @fromProjects {
+		respond "Forwards are only reachable from the Mac." 403
+	}
+	@r0 host dev.app.test
+	handle @r0 {
+		reverse_proxy orca-app:3001
+	}
+	handle {
+		respond "No forward at this address. Add one on the Mac: orca forward <port>" 404
+	}
+	handle_errors {
+		respond "{err.status_code}: the project's container isn't running, or nothing is listening on that port on 0.0.0.0 (a server on localhost only can't be forwarded)." {err.status_code}
+	}
+}
+"
+,
+    "run exec orca-proxy sh -c echo 'orca-ran proxy-ca'; cat /data/caddy/pki/authorities/local/root.crt",
+    "run image inspect orca:latest",
+    "run start orca-web",
+    "run exec orca-web sh -c echo 'orca-ran ready'; [ -d '/workspace/.' ] && [ -r '/workspace/.' ] || echo 'missing /workspace'; [ -d '/home/node/.' ] && [ -r '/home/node/.' ] || echo 'missing /home/node'",
+    "run exec orca-web sh -c echo 'orca-ran keep-up'; touch /run/orca/up",
+    "ended: {"kind":"up","project":"web"}",
+  ],
+}
+`;

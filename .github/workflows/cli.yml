@@ -1,5 +1,5 @@
 # The orca command (cli/): tests on every pull request and push; an end-to-end run against
-# real Docker; and on main, builds for every platform published as a release of their own,
+# real Docker and real Podman; and on main, builds for every platform published as a release of their own,
 # cli-<commit>, the newest marked latest, which cli/install.sh and `orca update` download from.
 name: CLI
 
@@ -43,21 +43,55 @@ jobs:
       - run: bun x playwright install-deps chromium   # the system libraries it needs
       - run: make check
 
+  # The same end-to-end run on each runtime orca supports on Linux: Docker, and Podman (rootless,
+  # its API on the user's socket; the e2e script's own docker commands are pointed at it too)
   e2e:
     needs: [changes, test]
     if: needs.changes.outputs.cli == 'true'
-    runs-on: ubuntu-24.04
+    # Podman on Ubuntu 26.04's runner: 5.7 (24.04's is 4.9, older than orca supports)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: docker
+            os: ubuntu-24.04
+          - runtime: podman
+            os: ubuntu-26.04
+    name: e2e (${{ matrix.runtime }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # for the commit the published image was built from
       - run: npm install -g "bun@$BUN_VERSION"
       - run: make install build
+      - name: Use Podman
+        if: matrix.runtime == 'podman'
+        run: |
+          podman version
+          # Ubuntu 26.04's AppArmor profile for pasta refuses podman's signal when a container on a
+          # bridge network stops ("rootless netns: kill network process: permission denied"):
+          # Launchpad #2154379, open. Its reported fix, the rule allowing it, for this runner only
+          f=/etc/apparmor.d/usr.bin.pasta
+          if [ -f "$f" ] && ! grep -q 'peer=podman' "$f"; then
+            awk '{ l[NR] = $0 } /^}/ { last = NR } END { for (i = 1; i <= NR; i++) { if (i == last) print "  signal (receive) set=(term) peer=podman,"; print l[i] } }' "$f" | sudo tee "$f.new" >/dev/null
+            sudo mv "$f.new" "$f" && sudo apparmor_parser -r "$f"
+          fi
+          systemctl --user enable --now podman.socket
+          sock=$(podman info --format '{{.Host.RemoteSocket.Path}}')
+          {
+            echo "DOCKER_HOST=unix://$sock"
+            echo "ORCA_RUNTIME=podman"
+            # Podman's API has no BuildKit; the docker command's own builder uses its build endpoint
+            echo "DOCKER_BUILDKIT=0"
+          } >> "$GITHUB_ENV"
+          DOCKER_HOST="unix://$sock" docker version
       # The published image, unless the image's files changed since the commit it was built
       # from (its label): a pull request that changes it, or a push whose image is still building
       - name: Get this commit's image
         env:
           PUBLISHED: ghcr.io/${{ github.repository }}:latest
+          BUILD: ${{ matrix.runtime == 'podman' && 'podman build' || 'docker build' }}
         run: |
           docker pull -q "$PUBLISHED"
           built=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$PUBLISHED")
@@ -67,7 +101,7 @@ jobs:
             docker tag "$PUBLISHED" orca:latest
           else
             echo "The image changed since the published one (built from ${built:-an unknown commit}): building it"
-            docker build -t orca:latest .
+            $BUILD -t orca:latest .
           fi
       - run: bash cli/test/e2e/e2e.sh dist/orca-linux-x64
 

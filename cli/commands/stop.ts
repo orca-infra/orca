@@ -1,7 +1,6 @@
 import { OrcaError } from "../errors";
 import { type Context } from "../context";
 import type { Outcome } from "../shared/kinds";
-import { docker } from "../docker";
 import { loadProjects } from "../projects";
 import { hasTerminals } from "../compat";
 import { describe, listTerminals } from "../terminals";
@@ -26,6 +25,6 @@ export async function stop(ctx: Context, name: string, opts: { yes?: boolean }):
       }
     }
   }
-  await docker(ctx, ["stop", p.container.name]);
+  await ctx.boxes.stop(p.container.name);
   return { kind: "stopped", project: name };
 }

@@ -1,8 +1,9 @@
 import { OrcaError } from "../errors";
 import { type Context } from "../context";
 import type { Applied, Outcome } from "../shared/kinds";
-import { applySettings, defaultResources, dockerTotal, effective, formatMemory, memorySetting, memoryUsed, parseCpus, readBoxSettings, readDefaultSettings, writeBoxSettings, writeDefaultSettings, type BoxSettings, type Resources } from "../box-settings";
+import { applySettings, defaultResources, runtimeTotal, effective, formatMemory, memorySetting, memoryUsed, parseCpus, readBoxSettings, readDefaultSettings, writeBoxSettings, writeDefaultSettings, type BoxSettings, type Resources } from "../box-settings";
 import { loadProjects, type Project } from "../projects";
+import { RUNTIME_WORDS } from "../ui/words";
 
 /** `memory`, `cpus`: a new value, or "default" to go back to the defaults */
 export type SettingsOptions = { memory?: string; cpus?: string; defaults?: boolean };
@@ -11,9 +12,9 @@ export type SettingsOptions = { memory?: string; cpus?: string; defaults?: boole
 export async function settings(ctx: Context, project: string | null, opts: SettingsOptions): Promise<Outcome> {
   const changes = parseChanges(opts);
   const projects = await loadProjects(ctx);
-  const total = await dockerTotal(ctx);
+  const total = await runtimeTotal(ctx);
   if (changes.cpus !== undefined && total && changes.cpus > total.cpus)
-    throw new OrcaError(`Docker has ${total.cpus} CPUs, so a container can't have ${changes.cpus}.`, "Raise it in Docker Desktop's Settings → Resources, or use fewer.");
+    throw new OrcaError(`${ctx.boxes.engine} has ${total.cpus} CPUs, so a container can't have ${changes.cpus}.`, `${RUNTIME_WORDS[ctx.boxes.runtime].raise}, or use fewer.`);
 
   if (opts.defaults) {
     if (project) throw new OrcaError("--defaults is for every project, so it takes no project.", "orca settings --defaults --memory 12g");
@@ -43,7 +44,7 @@ export async function settings(ctx: Context, project: string | null, opts: Setti
     const used = p.container?.running ? await memoryUsed(ctx, p.container.name) : null;
     outcome = { kind: "settings", project: p.name, resources: { memory: e.memory, cpus: e.cpus }, from: e.from, used };
   }
-  if (total) ctx.say(`Docker: ${formatMemory(total.memory)}, ${total.cpus} CPUs, shared by all containers`);
+  if (total) ctx.say(`${ctx.boxes.engine}: ${formatMemory(total.memory)}, ${total.cpus} CPUs, shared by all containers`);
   warn(ctx, effective(ctx, p.name), total);
   return outcome;
 }
@@ -68,8 +69,8 @@ async function apply(ctx: Context, p: Project, r: Resources): Promise<Applied> {
 
 const defaults = (ctx: Context, followed: Applied[] = []): Outcome => ({ kind: "defaults", resources: resources(defaultResources(ctx)), followed });
 
-/** More memory than Docker has is allowed, but Docker's own limit still applies */
+/** More memory than the runtime has is allowed, but its own limit still applies */
 function warn(ctx: Context, r: { memory: number }, total: { memory: number } | null) {
   if (total && r.memory > total.memory)
-    ctx.warn({ kind: "memory-over-docker", docker: total.memory });
+    ctx.warn({ kind: "memory-over-docker", docker: total.memory, runtime: ctx.boxes.runtime });
 }

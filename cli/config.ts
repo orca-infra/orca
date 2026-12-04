@@ -18,6 +18,8 @@ export type Config = {
   without?: string[];
   /** Box settings for projects without their own (orca settings --defaults): e.g. {"memory": "12g", "cpus": 6} */
   boxSettings?: { memory?: string; cpus?: number };
+  /** What runs the boxes on this Mac (runtimes/index.ts lists them): "docker-desktop" unless set, or "podman" */
+  runtime?: string;
 };
 
 const DEFAULTS: Config = { proxyPort: 7320, servePort: 7321 };

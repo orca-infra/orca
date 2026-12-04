@@ -117,10 +117,8 @@ test("projects are ordered by when their container last started, newest first", 
 
 test("docker not running is reported with how to fix it", async () => {
   const t = fakeContext();
-  t.ctx.docker = {
-    run: async () => ({ code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" }),
-    attach: async () => 1,
-  };
+  t.docker.run = async () => ({ code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" });
+  t.docker.attach = async () => 1;
   await expect(loadProjects(t.ctx)).rejects.toMatchObject({ message: expect.stringContaining("Docker isn't running") });
 });
 

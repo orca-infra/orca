@@ -3,8 +3,7 @@ import { caddyfile, type Server } from "./caddyfile";
 import { readConfig } from "./config";
 import { OrcaError } from "./errors";
 import { tilde, type Mac, type Places, type Runtime } from "./context";
-import { docker, dockerSaid, probe } from "./docker";
-import { execIn, IN_CONTAINER, ranOutput } from "./in-container";
+import { IN_CONTAINER, ranOutput } from "./in-container";
 import { containerName, hostFor, label, LABELS, networkName, PROXY, PROXY_DATA, PROXY_IMAGE } from "./names";
 import { caFile, configFile, proxyConfigFile, proxyDir } from "./state";
 import { listContainers } from "./containers";
@@ -31,34 +30,36 @@ async function checkPortsFree(ctx: Runtime & Places & Mac, port: number, ports: 
         : new OrcaError(`Port ${p} on this Mac is already taken, so the forwards proxy can't serve addresses on it.`, "Stop what's using it, or use a URL with another port.");
 }
 
+/** Refuses, saying which and what to do, ports below 1024 when the runtime can't publish them (rootless Podman). */
+async function checkPortsPublishable(ctx: Runtime & Places & Mac, port: number, ports: number[]) {
+  const low = [port, ...ports].find((p) => p < 1024);
+  if (low === undefined || (await ctx.boxes.lowPorts())) return;
+  throw new OrcaError(
+    `${ctx.boxes.engine} runs containers rootless here, so the forwards proxy can't publish port ${low} on this Mac.`,
+    low === port ? `Choose a port of 1024 or above in ${tilde(ctx, configFile(ctx))}: {"proxyPort": 7320}` : "Use a URL with a port of 1024 or above, e.g. https://dev.myapp.com:8443",
+  );
+}
+
 /** Makes sure the project's own network exists. */
 export async function ensureNetwork(ctx: Runtime & Places & Mac, project: string): Promise<string> {
   const name = networkName(project);
-  if ((await probe(ctx, ["network", "inspect", name])).code !== 0)
-    await docker(ctx, ["network", "create", "--label", label("network", project), name]);
+  if (!(await ctx.boxes.hasNetwork(name))) await ctx.boxes.makeNetwork(name, label("network", project));
   return name;
 }
 
 /** Removes the project's own network, if it has one; the proxy leaves it first. */
 export async function removeNetwork(ctx: Runtime & Places & Mac, project: string) {
   const network = networkName(project);
-  if ((await probe(ctx, ["network", "inspect", network])).code !== 0) return;
+  if (!(await ctx.boxes.hasNetwork(network))) return;
   const proxy = (await listContainers(ctx)).find((c) => c.name === PROXY);
-  if (proxy?.networks.includes(network)) await docker(ctx, ["network", "disconnect", network, PROXY]);
-  await docker(ctx, ["network", "rm", network]);
-}
-
-async function projectNetworks(ctx: Runtime & Places & Mac): Promise<{ name: string; subnets: string[] }[]> {
-  const names = (await docker(ctx, ["network", "ls", "--filter", `label=${LABELS.network}`, "--format", "{{.Name}}"])).split("\n").filter(Boolean);
-  if (names.length === 0) return [];
-  const nets = JSON.parse(await docker(ctx, ["network", "inspect", ...names])) as { Name: string; IPAM: { Config: { Subnet?: string }[] | null } }[];
-  return nets.map((n) => ({ name: n.Name, subnets: (n.IPAM.Config ?? []).flatMap((c) => (c.Subnet ? [c.Subnet] : [])) }));
+  if (proxy?.networks.includes(network)) await ctx.boxes.disconnect(network, PROXY);
+  await ctx.boxes.removeNetwork(network);
 }
 
 /** Copies the authority's certificate out of the proxy, waiting the moment Caddy takes to make it the first time. */
 async function copyCa(ctx: Runtime & Places & Mac) {
   for (let i = 0; i < 20; i++) {
-    const r = await probe(ctx, execIn(PROXY, IN_CONTAINER.proxyCa));
+    const r = await ctx.boxes.run(PROXY, IN_CONTAINER.proxyCa);
     const cert = r.code === 0 ? (ranOutput(IN_CONTAINER.proxyCa, r.stdout)?.join("\n") ?? "") + "\n" : "";
     if (cert.includes("BEGIN CERTIFICATE")) {
       const file = caFile(ctx);
@@ -85,11 +86,11 @@ export async function syncProxy(ctx: Runtime & Places & Mac): Promise<ProxyState
   let proxy = (await listContainers(ctx)).find((c) => c.name === PROXY) ?? null;
 
   if (forwards.length === 0) {
-    if (proxy) await docker(ctx, ["rm", "-f", PROXY]);
+    if (proxy) await ctx.boxes.remove(PROXY, { force: true });
     return { port, ports: [], running: false };
   }
 
-  const networks = await projectNetworks(ctx);
+  const networks = await ctx.boxes.networks(LABELS.network);
   const servers = new Map<number, Server>([[80, { port: 80, https: false, routes: [] }]]);
   for (const f of forwards) {
     const upstream = `${containerName(f.project)}:${f.port}`;
@@ -107,43 +108,42 @@ export async function syncProxy(ctx: Runtime & Places & Mac): Promise<ProxyState
 
   // Published ports are fixed when a container is made, so a change means a new proxy
   if (proxy && (proxy.labels[LABELS.proxyPort] !== String(port) || proxy.labels[LABELS.proxyPorts] !== ports.join(","))) {
-    await docker(ctx, ["rm", "-f", PROXY]);
+    await ctx.boxes.remove(PROXY, { force: true });
     proxy = null;
   }
   const reload = proxy?.running ?? false;
   if (!proxy) {
-    // Published ports must be free on the Mac: checked first, so the error says which and why
+    // Published ports must be ones the runtime can publish, and free on the Mac: checked first, so the error says which and why
+    await checkPortsPublishable(ctx, port, ports);
     await checkPortsFree(ctx, port, ports);
-    const r = await probe(ctx, [
-      "run", "-d",
-      "--name", PROXY,
-      "--label", label("proxy", "true"),
-      "--label", label("proxyPort", String(port)),
-      "--label", label("proxyPorts", ports.join(",")),
-      "-p", `127.0.0.1:${port}:80`,
-      ...ports.flatMap((p) => ["-p", `127.0.0.1:${p}:${p}`]),
-      "-v", `${proxyDir(ctx)}:/etc/caddy:ro`,
-      // Caddy's certificate authority, kept so the Mac's trust in it lasts
-      "-v", `${PROXY_DATA}:/data`,
-      PROXY_IMAGE,
-    ]);
+    const r = await ctx.boxes.makeService({
+      name: PROXY,
+      labels: [label("proxy", "true"), label("proxyPort", String(port)), label("proxyPorts", ports.join(","))],
+      ports: [{ mac: port, inner: 80 }, ...ports.map((p) => ({ mac: p, inner: p }))],
+      mounts: [
+        { source: proxyDir(ctx), target: "/etc/caddy", readOnly: true },
+        // Caddy's certificate authority, kept so the Mac's trust in it lasts
+        { source: PROXY_DATA, target: "/data" },
+      ],
+      image: PROXY_IMAGE,
+    });
     if (r.code !== 0) {
-      await probe(ctx, ["rm", "-f", PROXY]);
-      // A port taken since the check (or that a check from here can't see) says so; anything else, Docker says
+      await ctx.boxes.remove(PROXY, { force: true }).catch(() => {});
+      // A port taken since the check (or that a check from here can't see) says so; anything else, the runtime says
       await checkPortsFree(ctx, port, ports);
-      throw new OrcaError(`The forwards proxy didn't start: ${dockerSaid(r)}`);
+      throw new OrcaError(`The forwards proxy didn't start: ${r.said}`);
     }
   } else if (!proxy.running) {
-    await docker(ctx, ["start", PROXY]);
+    await ctx.boxes.start(PROXY);
   }
 
   // A proxy made just now has joined none yet
   const joined = proxy?.networks ?? [];
-  for (const n of networks) if (!joined.includes(n.name)) await docker(ctx, ["network", "connect", n.name, PROXY]);
+  for (const n of networks) if (!joined.includes(n.name)) await ctx.boxes.connect(n.name, PROXY);
   // A reload is handed the config by orca, so it doesn't depend on reading it through a folder
   // shared from the Mac
   if (reload)
-    await docker(ctx, execIn(PROXY, IN_CONTAINER.proxyReload(config)));
+    await ctx.boxes.runOrFail(PROXY, IN_CONTAINER.proxyReload(config));
   if (forwards.some((f) => f.urls.some((u) => parseAddress(u).https))) await copyCa(ctx);
   return { port, ports, running: true };
 }

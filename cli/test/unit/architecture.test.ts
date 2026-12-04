@@ -26,7 +26,7 @@ const code = (f: string) => transpiler.transformSync(source(f));
 /** Lowest first: a module may load modules only from its own layer or below. shared/ is pure, for the browser too */
 const LAYERS = ["shared", "core", "ui", "commands", "server", "entry"] as const;
 /** Folders of cli/, and the layer each is; a new one needs a place here */
-const FOLDERS: Record<string, (typeof LAYERS)[number] | "web"> = { shared: "shared", ui: "ui", commands: "commands", server: "server", web: "web" };
+const FOLDERS: Record<string, (typeof LAYERS)[number] | "web"> = { shared: "shared", runtimes: "core", ui: "ui", commands: "commands", server: "server", web: "web" };
 function layerOf(m: string): (typeof LAYERS)[number] | "web" {
   if (m === "orca" || m === "build") return "entry";
   if (!m.includes("/")) return "core";
@@ -125,12 +125,17 @@ test("what orca tells the user is facts in shared/kinds.ts, types only; each sid
 /** Things only one module does: what, its owner (and any other module allowed), and code that does it */
 const labels = Object.values(LABELS).map((l) => l.replace(".", "\\.")).join("|");
 const OWNED: { what: string; owners: string[]; pattern: RegExp; within?: "web" }[] = [
-  { what: "calling Docker (use docker(), probe() or attach())", owners: ["docker"], pattern: /(?<!\bcom)\.docker\b|\[\s*["'`]docker["'`]\s*\]|\{\s*docker\s*\}\s*=|spawn\(\s*\[\s*["'`]docker["'`]/ },
-  { what: "making a path under ~/.orca (use state.ts)", owners: ["state", "context"], pattern: /\borcaDir\b|ORCA_DIR|homedir\(|["'`]\.orca\b/ },
+  // The box interface (boxes.ts) is how everything else reaches the runtime: only its adapters
+  // (runtimes/) make a runtime's commands, and only docker.ts runs the docker command, which the
+  // adapters that speak Docker's API point at their engine
+  { what: "running the docker command (an adapter uses docker(), probe() or attach())", owners: ["docker", "runtimes/podman"], pattern: /spawn\(\s*\[\s*["'`]docker["'`]|\.cli\.(run|attach)\(/ },
+  { what: "using the docker command's module (go through the box interface, ctx.boxes)", owners: ["runtimes/engine", "real-context"], pattern: /from\s*["'](\.\.?\/)+docker["']/ },
+  { what: "making a runtime's commands (use the box interface, ctx.boxes)", owners: ["runtimes/engine", "docker", "runtimes/docker-desktop", "runtimes/podman"], pattern: /\[\s*["'`](exec|run|create|start|stop|rm|update|ps|inspect|network|stats|info|pull|tag|image|version|desktop|machine|podman)["'`]\s*,/ },
+  { what: "making a path under ~/.orca (use state.ts)", owners: ["state", "real-context"], pattern: /\borcaDir\b|ORCA_DIR|homedir\(|["'`]\.orca\b/ },
   { what: "writing a Docker label (use LABELS)", owners: ["names"], pattern: new RegExp(`(${labels})\\b|label=orca\\.`) },
   { what: "naming a Docker object or image (use names.ts)", owners: ["names"], pattern: /orca:(latest|previous)\b|["'`]orca-(net|proxy|fallback)\b/ },
   { what: "writing orca's logs (use ctx.log with an event from log.ts)", owners: ["log", "state", "commands/recovery"], pattern: /\b(logFile|projectLogFile)\b/ },
-  { what: "running something in a container (use in-container.ts)", owners: ["in-container"], pattern: /["'`]exec["'`]/ },
+  { what: "naming what orca runs in a container (use in-container.ts)", owners: ["in-container"], pattern: /orca-ran\b/ },
   { what: "naming where folders are mounted (use container-spec.ts)", owners: ["container-spec"], pattern: /["'`]\/(workspace|home\/node)\b/ },
   { what: "talking to the server from the page (use useAction and the queries in lib/api.ts)", owners: ["web/lib/api"], pattern: /\bfetch\(|\buse(Mutation|Query)\b/, within: "web" },
 ];
@@ -143,7 +148,8 @@ for (const { what, owners, pattern, within } of OWNED)
   });
 
 test("below commands/, code takes the parts of the context it uses, never all of it, and never talks to the user", () => {
-  const core = files.filter((f) => layerOf(moduleOf(f)) === "core" && moduleOf(f) !== "context");
+  // The context itself, and the real one the entry point uses
+  const core = files.filter((f) => layerOf(moduleOf(f)) === "core" && !["context", "real-context"].includes(moduleOf(f)));
   // Named in what it imports from the context: Context (everything) or Console (the user)
   const takes = core.filter((f) => /import[^;]*\b(Context|Console)\b[^;]*from\s+["']\.\/context["']/.test(source(f)));
   // Or used, typed or not

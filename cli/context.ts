@@ -1,3 +1,6 @@
+import type { Boxes } from "./boxes";
+import type { Result } from "./docker";
+import type { LogEvent } from "./log";
 import type { Warning } from "./shared/kinds";
 
 /**
@@ -15,14 +18,6 @@ export type CliWarning =
 const CLI_ONLY: Record<CliWarning["kind"], true> = { "container-without-terminals": true, "published-unread": true, "not-remade": true, "no-browser": true };
 /** Whether a warning is one only the command line gives */
 export const cliOnly = (w: Warning | CliWarning): w is CliWarning => w.kind in CLI_ONLY;
-import { colorFor } from "./style";
-import { createServer } from "node:net";
-import { OrcaError } from "./errors";
-import { lookup } from "node:dns/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { realDocker, type Docker, type Result } from "./docker";
-import { fileLog, type LogEvent } from "./log";
 
 /** One answer to a question asked with `choose`: what it shows, and what choosing it returns. */
 export type Option = { label: string; value: string };
@@ -34,8 +29,8 @@ export type Option = { label: string; value: string };
  */
 export type Context = Runtime & Console & Mac & Web & Places;
 
-/** Docker, called only through docker.ts; and orca's log of what it did (log.ts) */
-export type Runtime = { docker: Docker; log: (e: LogEvent) => void };
+/** What runs the boxes, through the box interface (boxes.ts); and orca's log of what it did (log.ts) */
+export type Runtime = { boxes: Boxes; log: (e: LogEvent) => void };
 
 /** Where things are on the Mac */
 export type Places = {
@@ -79,55 +74,6 @@ export type Mac = {
 export type Web = {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
 };
-
-export function realContext(): Context {
-  const home = homedir();
-  const orcaDir = process.env.ORCA_DIR ?? join(home, ".orca");
-  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  return {
-    docker: realDocker,
-    log: fileLog({ orcaDir, home }),
-    orcaDir,
-    home,
-    say: (line = "") => console.log(line),
-    // Set by the entry point, which has the command line's words (ui/words.ts)
-    warn: () => {
-      throw new Error("Warnings are shown by the entry point's context.");
-    },
-    ask: interactive ? (q) => Promise.resolve(prompt(q) ?? "") : null,
-    // Set by the entry point, which has the terminal UI (ui/show.tsx), when there's a terminal
-    choose: null,
-    color: colorFor(process.stdout),
-    launch: async (argv) => {
-      const proc = Bun.spawn(argv, { stdio: ["ignore", "ignore", "pipe"] });
-      if ((await proc.exited) !== 0) throw new OrcaError(`Couldn't open a terminal: ${(await new Response(proc.stderr).text()).trim()}`);
-    },
-    host: async (argv) => {
-      try {
-        // Detached from the terminal, as docker's runs are, so it doesn't take the window's title
-        const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", detached: true });
-        const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-        return { code, stdout, stderr };
-      } catch {
-        return { code: 127, stdout: "", stderr: `${argv[0]}: command not found` };
-      }
-    },
-    fetch: (url, init) => fetch(url, init),
-    portFree: (port) =>
-      new Promise((resolve) => {
-        // Only "in use" means taken: ports below 1024 refuse an unprivileged listener on macOS,
-        // yet Docker publishes them
-        const server = createServer().once("error", (e: NodeJS.ErrnoException) => resolve(e.code !== "EADDRINUSE"));
-        server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
-      }),
-    lookup: async (hostname) => {
-      const timeout = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 2000));
-      const found = lookup(hostname, { all: true }).then((all) => all.map((a) => a.address), () => []);
-      return Promise.race([found, timeout]);
-    },
-  };
-}
-
 
 /** Shows a host path the way the user would type it. */
 export function tilde(ctx: Places, path: string): string {

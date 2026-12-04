@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fallback, fallbackArgs } from "../../commands/fallback";
+import { fallback, fallbackPlain } from "../../commands/fallback";
 import { imageLs, imageUse } from "../../commands/image";
 import { selfLs, selfUse } from "../../commands/self";
 import { RELEASES } from "../../release";
@@ -165,8 +165,8 @@ test("fallback asks which, offering the home only when there is one", async () =
 test("FALLBACKS.md's command for when no orca runs is the one orca fallback makes", () => {
   // The doc copies what the code makes; this keeps the copy the same
   const doc = readFileSync(join(import.meta.dir, "../../../FALLBACKS.md"), "utf8").replace(/"/g, "");
-  const args = fallbackArgs({ kind: "home", folder: "$PWD", home: "~/.orca/projects/<project>/home", image: "orca:latest", name: "" });
-  expect(doc).toContain(`docker ${args.join(" ")}`);
+  const plain = fallbackPlain({ kind: "home", folder: "$PWD", home: "~/.orca/projects/<project>/home", image: "orca:latest", name: "" });
+  expect(doc).toContain(fakeContext().ctx.boxes.plainCommand(plain).replace(/'/g, ""));
 });
 
 test("fallback runs a command in place of a shell, also when going back into a kept container", async () => {

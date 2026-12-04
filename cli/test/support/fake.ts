@@ -6,6 +6,8 @@ import { type CliWarning, type Context } from "../../context";
 import type { Outcome, Warning } from "../../shared/kinds";
 import { tellOutcome, tellWarning } from "../../ui/words";
 import type { Docker, Result } from "../../docker";
+import { openRuntime } from "../../runtimes";
+import type { RuntimeId } from "../../shared/kinds";
 
 export type FakeContainer = {
   name: string;
@@ -59,6 +61,10 @@ export type FakeState = {
   taken?: number[];
   /** Mac ports Docker can't publish although nothing on the Mac shows as listening (say, taken on another address) */
   unpublishable?: number[];
+  /** The engine's version (docker version, docker info); 27.0.0 unless set */
+  version?: string;
+  /** What runs the engine, as docker version names it (e.g. "Docker Desktop 4.36.0 (175267)"); none unless set */
+  platform?: string;
   /** What Docker has in all (docker info); 16 GB and 10 CPUs unless set */
   total?: { memory: number; cpus: number };
   /**
@@ -73,6 +79,8 @@ export type FakeState = {
 export function fakeDocker(state: FakeState) {
   const calls: string[][] = [];
   const attached: string[][] = [];
+  /** Every command, in the order made: run (captured) or attach (on the terminal), failing or not */
+  const sequence: string[] = [];
   const ok = (stdout = ""): Result => ({ code: 0, stdout, stderr: "" });
   const fail = (stderr: string): Result => ({ code: 1, stdout: "", stderr });
   const find = (n: string) => state.containers.find((c) => c.name === n);
@@ -117,6 +125,7 @@ export function fakeDocker(state: FakeState) {
 
   const docker: Docker = {
     async run(args) {
+      sequence.push(`run ${args.join(" ")}`);
       const r = await answer(args);
       if (!state.canary) return r;
       // What runs inside a container prints it on both streams; Docker's failures say it too
@@ -124,6 +133,7 @@ export function fakeDocker(state: FakeState) {
       return r.code === 0 ? r : { ...r, stderr: `${r.stderr} ${state.canary}-docker` };
     },
     async attach(args) {
+      sequence.push(`attach ${args.join(" ")}`);
       return attachFake(args);
     },
   };
@@ -132,7 +142,7 @@ export function fakeDocker(state: FakeState) {
     if (state.failing?.some((f) => args.join(" ").startsWith(f))) return fail(`fake docker: ${args.slice(0, 2).join(" ")} failed`);
     calls.push(args);
     const [cmd, ...rest] = args;
-    if (cmd === "version") return ok("27.0.0");
+    if (cmd === "version") return ok(rest.includes("{{.Server.Platform.Name}}") ? (state.platform ?? "") : (state.version ?? "27.0.0"));
     if (cmd === "ps") return ok(state.containers.map((c) => c.name).join("\n"));
     if (cmd === "inspect") {
       const found = rest.filter((n) => !n.startsWith("-")).map(find).filter((c) => c !== undefined);
@@ -178,7 +188,7 @@ export function fakeDocker(state: FakeState) {
     }
     if (cmd === "info") {
       const t = state.total ?? { memory: 16 * 1024 ** 3, cpus: 10 };
-      if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
+      if (rest.includes("{{json .}}")) return ok(JSON.stringify({ ServerVersion: state.version ?? "27.0.0", MemTotal: t.memory, NCPU: t.cpus, ContainersRunning: state.containers.filter((c) => c.running).length }));
       return ok(`${t.memory} ${t.cpus}\n`);
     }
     // Every running container, by name
@@ -246,7 +256,7 @@ export function fakeDocker(state: FakeState) {
     }
     return 0;
   }
-  return { docker, calls, attached };
+  return { docker, calls, attached, sequence };
 }
 
 function inspected(c: FakeContainer) {
@@ -267,16 +277,18 @@ function inspected(c: FakeContainer) {
 /** A context over a fresh temp folder standing in for the Mac's home. */
 /** `answers` answer `ask` and `choose` in turn; for `choose`, an option's value, or null to quit. */
 /** `names` are what hostnames look up to on the Mac (as /etc/hosts would say). */
-export function fakeContext(state: Partial<FakeState> = {}, answers: (string | null)[] = [], host: Record<string, string> = {}, names: Record<string, string[]> = {}) {
+/** `runtime`: which runtime's adapter runs over the fake docker command (Docker Desktop unless said), and the platform it thinks it's on */
+export function fakeContext(state: Partial<FakeState> = {}, answers: (string | null)[] = [], host: Record<string, string> = {}, names: Record<string, string[]> = {}, runtime: { id?: RuntimeId; platform?: NodeJS.Platform } = {}) {
   const home = mkdtempSync(join(tmpdir(), "orca-test-"));
   const full: FakeState = { containers: [], volumes: [], networks: [], latest: "sha256:new", created: {}, ...state };
-  const { docker, calls, attached } = fakeDocker(full);
+  const { docker, calls, attached, sequence } = fakeDocker(full);
   const lines: string[] = [];
   /** Each warning given */
   const warnings: (Warning | CliWarning)[] = [];
   const launched: string[][] = [];
   const ctx: Context = {
-    docker,
+    // Set below, over the fake docker command, once the rest of the context is there
+    boxes: undefined as unknown as Context["boxes"],
     log: fileLog({ orcaDir: join(home, ".orca"), home }),
     orcaDir: join(home, ".orca"),
     home,
@@ -313,7 +325,8 @@ export function fakeContext(state: Partial<FakeState> = {}, answers: (string | n
       return new Response("", { status: 404 });
     },
   };
-  return { ctx, home, state: full, calls, attached, lines, warnings, launched, output: () => lines.join("\n") };
+  ctx.boxes = openRuntime(runtime.id ?? "docker-desktop", { cli: docker, host: ctx.host, log: ctx.log, places: ctx, platform: runtime.platform ?? process.platform });
+  return { ctx, home, state: full, docker, calls, attached, sequence, lines, warnings, launched, output: () => lines.join("\n") };
 }
 
 /** As the entry point does: shows a command's outcome after what it said, in the command line's words, and returns it (or the failure, caught) */

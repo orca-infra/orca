@@ -1,6 +1,7 @@
 #!/bin/bash
-# End-to-end tests of the compiled orca against real Docker: what the other tests can't fake.
-# Runs in CI (Linux; it needs Docker, which project containers don't have):
+# End-to-end tests of the compiled orca against a real runtime: what the other tests can't fake.
+# Runs in CI (Linux; it needs Docker, which project containers don't have), on Docker and on
+# Podman (ORCA_RUNTIME=podman, with DOCKER_HOST pointing this script's docker command at Podman):
 #   cli/test/e2e/e2e.sh <path-to-orca> [section...]    (all sections when none are named)
 # Needs the orca image tagged orca:latest. Each section starts from nothing (its own ORCA_DIR and
 # project folders) and removes every container, network and proxy it made, so any section can
@@ -30,6 +31,7 @@ clean() {
   docker ps -aq --filter label=orca.project | xargs -r docker rm -f >/dev/null
   docker ps -aq --filter label=orca.proxy | xargs -r docker rm -f >/dev/null
   docker network ls -q --filter label=orca.network | xargs -r docker network rm >/dev/null
+  docker rm -f orca-e2e-outside >/dev/null 2>&1 || true
   docker volume rm -f orca-proxy-data >/dev/null
 }
 
@@ -97,12 +99,30 @@ terminals() {
     fail "a container started with up should keep running without terminals"
   fi
 
-  step "box settings change the running container at once, without restarting it"
-  started=$(docker inspect -f '{{.State.StartedAt}}' orca-demo)
-  "$ORCA" settings demo --memory 3g --cpus 2 | tee out.txt
-  grep -q "demo now has 3 GB of memory, 2 CPUs" out.txt || fail "settings should say what changed"
-  [ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)" = "3221225472 2000000000" ] || fail "the container should have the new memory and CPUs"
-  [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
+  # Podman before 5.1 can't change a container's memory and CPUs so they last (its release
+  # notes): orca refuses, saying so. Docker, and Podman 5.1 on, change the running container.
+  live_update=true
+  if [ "${ORCA_RUNTIME:-}" = podman ]; then
+    v=$(docker version --format '{{.Server.Version}}')
+    [ "$(printf '%s\n5.1\n' "$v" | sort -V | head -1)" = 5.1 ] || live_update=false
+  fi
+  if [ "$live_update" = true ]; then
+    step "box settings change the running container at once, without restarting it"
+    started=$(docker inspect -f '{{.State.StartedAt}}' orca-demo)
+    "$ORCA" settings demo --memory 3g --cpus 2 | tee out.txt
+    grep -q "demo now has 3 GB of memory, 2 CPUs" out.txt || fail "settings should say what changed"
+    # What the running container is held to (its cgroup's limits), and what the runtime says it has
+    inside=$(docker exec orca-demo sh -c 'cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max' | tr '\n' ' ')
+    [ "$inside" = "3221225472 200000 100000 " ] || fail "the running container should be held to the new memory and CPUs (got $inside)"
+    [ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}' orca-demo)" = "3221225472 2000000000" ] || fail "the container should have the new memory and CPUs"
+    [ "$(docker inspect -f '{{.State.StartedAt}}' orca-demo)" = "$started" ] || fail "changing box settings shouldn't restart the container"
+  else
+    step "(Podman $v) changing box settings of an existing container is refused, saying why"
+    "$ORCA" settings demo --memory 3g --cpus 2 > out.txt 2>&1 && fail "settings should be refused on Podman $v"
+    cat out.txt
+    grep -q "can't change an existing container's memory and CPUs so they last" out.txt || fail "settings should say why it's refused"
+    "$ORCA" settings demo --memory default --cpus default >/dev/null 2>&1 || true
+  fi
   "$ORCA" settings demo | tee out.txt
   grep -q "CPUs (.*), using " out.txt || fail "settings should show what it uses"
 
@@ -116,9 +136,9 @@ terminals() {
   "$ORCA" status | tee out.txt
   grep -Eq "^demo +● running, kept up" out.txt || fail "status should show demo running and kept up"
   grep -q "Memory: orca's 1 running container uses" out.txt || fail "status should show orca's memory"
-  grep -q "docker update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its docker calls"
+  if [ "$live_update" = true ]; then grep -Eq "(docker|podman) update orca-demo exit 0" "$ORCA_DIR/projects/demo/orca.log" || fail "demo's log should have its runtime calls"; fi
   grep -q "orca doctor ok" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have the commands"
-  grep -q "health docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
+  grep -Eq "health (.* )?docker:engine=pass" "$ORCA_DIR/logs/orca.log" || fail "the overall log should have what doctor found"
 
   step "start opens a terminal in it, and leaving that keeps it running"
   in_tty start "$T/dev/demo" | tee out.txt
@@ -183,6 +203,36 @@ forwards() {
   code=$(docker exec orca-web curl -s -o /dev/null -w '%{http_code}' -H 'Host: 3000.demo.localhost' http://orca-proxy/)
   [ "$code" = 403 ] || fail "a request from another project through the proxy should be refused (got $code)"
   docker exec orca-web curl -s -m 3 -o /dev/null http://orca-demo:3000/ && fail "projects should not reach each other's containers"
+  v=$(docker version --format '{{.Server.Version}}')
+  demo_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' orca-demo | awk '{print $1}')
+  [ -n "$demo_ip" ] || fail "demo should have an address on its network"
+  if docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/"; then
+    # Known on Podman 4.9.3 with netavark 1.4.0 (Ubuntu 24.04's), older than orca supports:
+    # web's network lost its isolation once its container had ended by itself and been started
+    # again (a podman restart brought it back). No upstream issue or doc found for it
+    # (RUNTIMES.md). Kept, so a change is noticed; Docker, and Podman 5 on, must keep projects apart.
+    if [ "${ORCA_RUNTIME:-}" = podman ] && [ "$(printf '%s\n5.0\n' "$v" | sort -V | head -1)" != 5.0 ]; then
+      echo "   KNOWN on Podman $v: another project's container reached demo by address"
+    else
+      fail "projects should not reach each other's containers, even by address"
+    fi
+  fi
+
+  step "a box can't reach a container on the runtime's own default network (one run outside orca)"
+  default_net=$([ "${ORCA_RUNTIME:-}" = podman ] && echo podman || echo bridge)
+  docker run -d --name orca-e2e-outside --network "$default_net" orca:latest python3 -m http.server 3000 >/dev/null
+  outside_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' orca-e2e-outside)
+  for _ in $(seq 20); do docker exec orca-e2e-outside curl -fs -o /dev/null http://127.0.0.1:3000/ && break; sleep 0.5; done
+  if docker exec orca-web curl -s -m 3 -o /dev/null "http://$outside_ip:3000/"; then
+    # Podman before 6.0: orca's networks are isolate=true, which by its docs blocks only traffic
+    # between networks that are isolated too (podman-network-create; strict from Netavark 2)
+    if [ "${ORCA_RUNTIME:-}" = podman ] && [ "$(printf '%s\n6.0\n' "$v" | sort -V | head -1)" != 6.0 ]; then
+      echo "   KNOWN on Podman $v (isolate=true, as documented): a box reached a container on Podman's default network"
+    else
+      fail "a box should not reach a container on the runtime's default network"
+    fi
+  fi
+  docker rm -f orca-e2e-outside >/dev/null
 
   step "a URL is served too, over HTTPS from orca's certificate authority, with paths passed through"
   "$ORCA" forward 3000 --url https://dev.orca-e2e.test:8443/auth/callback --project demo | tee out.txt
@@ -259,7 +309,8 @@ fallbacks() {
 
   step "your folder, a fresh home, printing the command it runs"
   fb "--kind fresh-home -- bash -c 'test -f /workspace/in-folder && touch ~/writable && $tools'" | tee out.txt >/dev/null || fail "the folder, a writable home or a tool is missing"
-  grep -q "docker run -it --rm -v $T/dev/demo:/workspace orca:latest bash -c" out.txt || fail "orca fallback should print what it runs"
+  # In the runtime's own command, to paste
+  grep -q "$([ "${ORCA_RUNTIME:-}" = podman ] && echo podman || echo docker) run -it --rm -v $T/dev/demo:/workspace orca:latest bash -c" out.txt || fail "orca fallback should print what it runs"
 
   step "no folders from the Mac: a clone in ~, kept for going back in"
   docker rm -f orca-fallback-demo >/dev/null 2>&1 || true

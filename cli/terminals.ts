@@ -1,8 +1,7 @@
 import type { Places, Runtime } from "./context";
 import { hasTerminals } from "./compat";
-import { dockerSaid, probe } from "./docker";
 import { type Container } from "./containers";
-import { execIn, IN_CONTAINER, ranOutput } from "./in-container";
+import { IN_CONTAINER, ranOutput } from "./in-container";
 
 /**
  * A terminal in a project's container: a tmux session, so it keeps running when its window
@@ -25,9 +24,9 @@ export type Activity = { terminals: Terminal[]; up: boolean };
 
 /** A running container's activity (no terminals when tmux has no server yet). */
 export async function activity(ctx: Runtime & Places, container: string): Promise<Activity> {
-  const r = await probe(ctx, execIn(container, IN_CONTAINER.activity));
+  const r = await ctx.boxes.run(container, IN_CONTAINER.activity);
   const lines = ranOutput(IN_CONTAINER.activity, r.stdout);
-  // Anything else on stdout (Docker's own message, when it couldn't run the command) isn't terminals
+  // Anything else on stdout (the runtime's own message, when it couldn't run the command) isn't terminals
   if (!lines) return { terminals: [], up: false };
   const terminals = lines
     .filter((line) => line !== "up")
@@ -42,15 +41,15 @@ export async function activity(ctx: Runtime & Places, container: string): Promis
 }
 
 type Mounted = { source: string; target: string };
-/** Whether Docker could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
+/** Whether the runtime could run a command in a running container (and if not, what it said), and which folders orca mounts in it weren't there */
 export type Readiness = { ran: boolean; said: string | null; missing: Mounted[] };
 
-/** What a running container has for a terminal: whether Docker can run a command in it, and the folders orca mounts */
+/** What a running container has for a terminal: whether the runtime can run a command in it, and the folders orca mounts */
 export async function readiness(ctx: Runtime, container: string, mounted: Mounted[]): Promise<Readiness> {
   const check = IN_CONTAINER.ready(mounted.map((m) => m.target));
-  const r = await probe(ctx, execIn(container, check));
+  const r = await ctx.boxes.run(container, check);
   const lines = ranOutput(check, r.stdout);
-  return { ran: Boolean(lines), said: lines ? null : dockerSaid(r).split("\n")[0], missing: mounted.filter((m) => lines?.includes(`missing ${m.target}`)) };
+  return { ran: Boolean(lines), said: lines ? null : r.said.split("\n")[0], missing: mounted.filter((m) => lines?.includes(`missing ${m.target}`)) };
 }
 
 /** The terminals open in a running container. */
@@ -58,7 +57,7 @@ export const listTerminals = async (ctx: Runtime & Places, container: string) =>
 
 /** Marks a running container to keep running until it's stopped; false if it has nowhere to. */
 export async function keepUp(ctx: Runtime & Places, container: string): Promise<boolean> {
-  return (await probe(ctx, execIn(container, IN_CONTAINER.keepUp))).code === 0;
+  return (await ctx.boxes.run(container, IN_CONTAINER.keepUp)).code === 0;
 }
 
 /** Each running project's activity, by project name. */

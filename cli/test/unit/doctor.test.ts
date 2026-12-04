@@ -6,7 +6,6 @@ import { CHECKS, checkup, doctor, healthJson, notPassing, projectOf, underFailur
 import { checkLines as lines, worded } from "../../ui/words";
 import type { Facts, OpenFiles } from "../../health";
 import type { Container } from "../../containers";
-import { docker } from "../../docker";
 import { OrcaError, stuck } from "../../errors";
 import { fakeContext } from "../support/fake";
 
@@ -18,8 +17,11 @@ function given(g: Given = {}): Facts {
   const boxes = g.boxes ?? [{ project: "a" }, { project: "b" }];
   const container = (b: Box) => ({ name: `orca-${b.project}`, running: b.running ?? true, oomKilled: b.oom ?? false, labels: {} }) as unknown as Container;
   return {
+    runtime: "docker-desktop",
+    missingCommands: async () => [],
+    limits: async () => null,
     engine: async () => (g.answers === false ? { answers: false, version: null, memory: null, cpus: null } : { answers: true, version: "27.0.0", memory: 16 * 1024 ** 3, cpus: 10 }),
-    desktop: async () => (g.desktop === undefined ? "running" : g.desktop),
+    holder: async () => (g.desktop === null ? null : { runtime: "docker-desktop", state: g.desktop ?? "running" }),
     memory: async () => [{ container: "orca-a", used: 1024 ** 3 }],
     openFiles: async () => (g.openFiles === undefined ? { process: "p", count: 900, max: 245760 } : g.openFiles),
     containers: async () => boxes.map((b) => ({ project: b.project, container: container(b) })),
@@ -186,8 +188,8 @@ test("the log: a project's container in its own log, what changed and what faile
   mkdirSync(dir, { recursive: true });
   await keepRunning(t.ctx, dir);
   t.state.failing = ["exec orca-app", "stop orca-app"];
-  await docker(t.ctx, ["exec", "orca-app", "sh", "-c", "echo SECRET-ARG"]).catch(() => {});
-  await docker(t.ctx, ["stop", "orca-app"]).catch(() => {});
+  await t.ctx.boxes.runOrFail("orca-app", { name: "secret", args: ["sh", "-c", "echo SECRET-ARG"] }).catch(() => {});
+  await t.ctx.boxes.stop("orca-app").catch(() => {});
   const log = readFileSync(join(t.ctx.orcaDir, "projects/app/orca.log"), "utf8");
   expect(log).toMatch(/docker run orca-app exit 0 \d+ms/);
   expect(log).toMatch(/docker exec orca-app exit 1 \d+ms\n/);
@@ -203,7 +205,7 @@ test("the log: a project's container in its own log, what changed and what faile
 
 test("a failure of orca's machinery is stuck, so the checks and the ways to get going again apply; a wrong request isn't", async () => {
   const t = fakeContext({ failing: ["stop"] });
-  const failed = await docker(t.ctx, ["stop", "orca-x"]).catch((e) => e);
+  const failed = await t.ctx.boxes.stop("orca-x").catch((e) => e);
   expect(stuck(failed)).toBe(true);
   expect(stuck(new OrcaError("There's no project named x."))).toBe(false);
   expect(stuck(new Error("unforeseen"))).toBe(true);

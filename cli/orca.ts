@@ -18,7 +18,7 @@ import { OrcaError, stuck } from "./errors";
 import { status } from "./commands/status";
 import { doctor, healthEvent, notPassing, underFailure } from "./commands/doctor";
 import { recovery } from "./commands/recovery";
-import { realContext } from "./context";
+import { realContext } from "./real-context";
 import type { Outcome } from "./shared/kinds";
 import { checkLines, tellOutcome, tellWarning } from "./ui/words";
 import { colorFor, style } from "./style";
@@ -98,7 +98,8 @@ Every command:
                             the output isn't a terminal. --json output is never colored
 
 Your code is never deleted. Projects are in ~/.orca/projects; settings in
-~/.orca/config.json (e.g. {"proxyPort": 7320, "boxSettings": {"memory": "12g"}}).`;
+~/.orca/config.json (e.g. {"proxyPort": 7320, "boxSettings": {"memory": "12g"}}). Projects
+run with Docker Desktop, or with Podman: {"runtime": "podman"}.`;
 
 /** This orca, for updating or switching itself */
 const self = () => ({ version: VERSION, built: BUILT, execPath: process.execPath, fetch, platform: process.platform, arch: process.arch });

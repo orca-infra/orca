@@ -61,26 +61,57 @@ export const CHECKS: Check[] = [
     cost: "light",
     needs: [],
     run: async (f) => {
-      const desktop = await f.desktop();
-      if (!desktop) return [];
-      return [{ status: desktop === "running" ? "pass" : "fail", finding: { kind: "desktop", state: desktop } }];
+      const h = await f.holder();
+      if (h?.runtime !== "docker-desktop") return [];
+      return [{ status: h.state === "running" ? "pass" : "fail", finding: { kind: "desktop", state: h.state } }];
+    },
+  },
+  {
+    name: "podman:machine",
+    cost: "light",
+    needs: [],
+    run: async (f) => {
+      const h = await f.holder();
+      if (h?.runtime !== "podman") return [];
+      return [{ status: h.state === "running" ? "pass" : "fail", finding: { kind: "machine", state: h.state } }];
+    },
+  },
+  {
+    // orca talks to Podman through the docker command
+    name: "podman:docker-command",
+    cost: "light",
+    needs: [],
+    run: async (f) => {
+      if (f.runtime !== "podman") return [];
+      const missing = (await f.missingCommands()).includes("docker");
+      return [missing ? { status: "fail", finding: { kind: "command-missing", command: "docker", runtime: f.runtime } } : { status: "pass", finding: { kind: "command-present", command: "docker" } }];
     },
   },
   {
     name: "docker:engine",
     cost: "light",
-    needs: ["docker-desktop:status"],
+    needs: ["docker-desktop:status", "podman:machine", "podman:docker-command"],
     run: async (f) => {
       const e = await f.engine();
-      if (!e.answers) return [{ status: "fail", finding: { kind: "engine-down" } }];
-      return [{ status: "pass", finding: { kind: "engine", version: e.version, memory: e.memory, cpus: e.cpus } }];
+      if (!e.answers) return [{ status: "fail", finding: { kind: "engine-down", runtime: f.runtime } }];
+      return [{ status: "pass", finding: { kind: "engine", runtime: f.runtime, version: e.version, memory: e.memory, cpus: e.cpus } }];
+    },
+  },
+  {
+    // What the runtime's version doesn't give that orca relies on: a warning, never a refusal
+    name: "runtime:version",
+    cost: "light",
+    needs: ["docker:engine"],
+    run: async (f) => {
+      const limits = await f.limits();
+      return limits ? [{ status: "warn", finding: { kind: "runtime-limits", runtime: f.runtime, ...limits } }] : [];
     },
   },
   {
     // The only limit judged: as many open files as macOS allows the process is all it can have
     name: "file-sharing:open-files",
     cost: "heavy",
-    needs: ["docker-desktop:status"],
+    needs: ["docker-desktop:status", "podman:machine"],
     run: async (f) => {
       const files = await f.openFiles();
       if (!files) return [];
@@ -100,7 +131,7 @@ export const CHECKS: Check[] = [
       const asked = ready.filter(({ r }) => r.ran).length;
       const missing = ready.filter(({ r }) => r.ran && r.missing.length);
       if (running.length > 1 && missing.length === running.length)
-        return [{ status: "fail", finding: { kind: "folders-missing", projects: missing.map((m) => m.project), free: FREE_OPEN_FILES } }];
+        return [{ status: "fail", finding: { kind: "folders-missing", projects: missing.map((m) => m.project), free: f.runtime === "docker-desktop" ? FREE_OPEN_FILES : null, runtime: f.runtime } }];
       return [{ status: "pass", finding: { kind: "folders", running: running.length, asked, missing: missing.length } }];
     },
   },
@@ -112,7 +143,7 @@ export const CHECKS: Check[] = [
       Promise.all(
         (await runningIn(f, scope)).map(async (c): Promise<Found> => {
           const problem = unready(ctx, await f.readiness(c));
-          return problem ? { status: "fail", finding: { kind: "container-unready", project: c.project, problem } } : { status: "pass", finding: { kind: "container-ready", project: c.project } };
+          return problem ? { status: "fail", finding: { kind: "container-unready", project: c.project, problem, runtime: f.runtime } } : { status: "pass", finding: { kind: "container-ready", project: c.project } };
         }),
       ),
   },
@@ -134,7 +165,7 @@ export const CHECKS: Check[] = [
     needs: ["docker:engine"],
     cost: "light",
     run: async (f, scope) =>
-      (await f.containers()).filter((c) => c.container.oomKilled && inScope(scope, c.project)).map((c): Found => ({ status: "warn", finding: { kind: "oom-killed", project: c.project, running: c.container.running } })),
+      (await f.containers()).filter((c) => c.container.oomKilled && inScope(scope, c.project)).map((c): Found => ({ status: "warn", finding: { kind: "oom-killed", project: c.project, running: c.container.running, runtime: f.runtime } })),
   },
   {
     name: "proxy:running",
@@ -143,7 +174,7 @@ export const CHECKS: Check[] = [
     run: async (f) => {
       const p = await f.proxy();
       if (!p.needed) return [{ status: "pass", finding: { kind: "proxy-unneeded" } }];
-      return [p.running ? { status: "pass", finding: { kind: "proxy-running" } } : { status: "fail", finding: { kind: "proxy-down", proxy: PROXY } }];
+      return [p.running ? { status: "pass", finding: { kind: "proxy-running" } } : { status: "fail", finding: { kind: "proxy-down", proxy: PROXY, runtime: f.runtime } }];
     },
   },
 ];

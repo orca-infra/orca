@@ -206,12 +206,18 @@ forwards() {
   [ -n "$demo_ip" ] || fail "demo should have an address on its network"
   if docker exec orca-web curl -s -m 3 -o /dev/null "http://$demo_ip:3000/"; then
     if [ "${ORCA_RUNTIME:-}" = podman ]; then  # DIAGNOSTIC, temporary
-      podman version --format '{{.Server.Version}}'; /usr/libexec/podman/netavark --version || true
-      podman network inspect orca-net-demo | head -40; docker network inspect -f '{{json .Options}}' orca-net-demo
-      podman network create --opt isolate=true orca-diag-a && podman network create --opt isolate=true orca-diag-b && podman network inspect orca-diag-a | grep -i isol
-      podman run -d --name diag-a --network orca-diag-a orca:latest python3 -m http.server 3000 && sleep 2
+      echo "demo_ip=$demo_ip"; podman inspect -f '{{.Name}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{$v.IPAddress}} {{end}}' orca-demo orca-web orca-proxy
+      docker exec orca-web curl -s -m 3 -o /dev/null -w 'web to demo: %{http_code}\n' "http://$demo_ip:3000/" || true
+      podman network create --opt isolate=true orca-diag-a >/dev/null && podman network create --opt isolate=true orca-diag-b >/dev/null
+      podman run -d --name diag-a --network orca-diag-a orca:latest python3 -m http.server 3000 >/dev/null && sleep 2
       ip=$(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' diag-a)
-      podman run --rm --network orca-diag-b orca:latest curl -s -m 3 -o /dev/null -w 'native isolate: %{http_code}\n' "http://$ip:3000/" || echo "native isolate: refused"
+      podman run --rm --network orca-diag-b orca:latest curl -s -m 3 -o /dev/null -w 'b to a, plain: %{http_code}\n' "http://$ip:3000/" || true
+      podman run -d --name diag-both --network orca-diag-a orca:latest sleep 600 >/dev/null && docker network connect orca-diag-b diag-both
+      podman run --rm --network orca-diag-b orca:latest curl -s -m 3 -o /dev/null -w 'b to a, with a container on both: %{http_code}\n' "http://$ip:3000/" || true
+      podman run -d --name diag-b2 --network orca-diag-b orca:latest sleep 600 >/dev/null
+      podman exec diag-b2 curl -s -m 3 -o /dev/null -w 'b2 (long-running) to a: %{http_code}\n' "http://$ip:3000/" || true
+      podman exec diag-b2 ip route || podman exec diag-b2 cat /proc/net/route
+      podman unshare --rootless-netns nft list ruleset 2>/dev/null | grep -i -A3 isolat | head -30 || podman unshare --rootless-netns iptables -S 2>/dev/null | grep -i isol | head
     fi
     fail "projects should not reach each other's containers, even by address"
   fi
